@@ -9,14 +9,23 @@
     "start": "node server.js",
     "test": "node --test test/*.test.js",
     "test:browser": "node test/browser.js",
+    "test:platforms": "node test/platforms.js",
+    "test:art": "node test/screens.js",
+    "test:finale": "node test/finale.js",
+    "test:all": "npm test && npm run test:browser && npm run test:platforms && npm run test:art && npm run test:finale",
+    "build": "node scripts/platforms.js",
+    "demo": "node scripts/finish-video.js",
     "bank": "node scripts/build.js"
   },
   "dependencies": {
+    "ip2region": "4.0.1",
     "ws": "^8.23.4"
   },
   "devDependencies": {
     "@fontsource-variable/noto-sans-sc": "^6.0.2",
     "china-area-data": "^5.0.1",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.2",
     "opencc-js": "^1.4.2",
     "playwright": "^1.58.2"
   }

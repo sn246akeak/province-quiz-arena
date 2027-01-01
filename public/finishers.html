@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#140f24">
+  <link rel="icon" href="./logo.svg">
+  <title>终结一击 · 省际擂台</title>
+  <style>
+  :root {color-scheme:dark;--bg:#140f24;--line:#443758;--gold:#ffda45;--muted:#c4badb}
+  * {box-sizing:border-box}
+  body {margin:0;background:var(--bg);color:#fffbea;font:600 15px/1.4 "Microsoft Yahei","PingFang SC",sans-serif;height:100vh;height:100dvh;display:grid;grid-template-rows:auto 1fr;overflow:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  button,select {font:inherit;border:1px solid var(--line);background:#2c243f;color:inherit;cursor:pointer;border-radius:6px;padding:8px 14px;touch-action:manipulation;white-space:nowrap}
+  button:hover,select:hover {border-color:var(--gold);background:#43365a}
+  button:focus-visible,select:focus-visible,input:focus-visible {outline:2px solid #59faff;outline-offset:1px}
+  button:active {transform:translateY(1px)}
+  button[aria-pressed=true],#play {background:var(--gold);color:#21132c;border-color:#ffeac2;font-weight:900;box-shadow:inset 0 -3px #f39a1e}
+  header,section,footer,aside>div,.bar,.controls {display:flex;align-items:center}
+  header {height:68px;padding:0 24px;gap:12px;border-bottom:1px solid var(--line);background:#1c162e}
+  header img{width:35px}
+  header strong {font-size:21px;font-weight:900}
+  h1 {margin:0;font-size:16px;border-left:1px solid #6d5c85;padding-left:16px;color:var(--gold);font-weight:800}
+  .bar {gap:4px;margin-left:auto}
+  .bar button {padding:6px 14px;font-size:14px}
+  #picker {display:none}
+  main {display:grid;grid-template-columns:minmax(0,1fr) clamp(315px,28vw,420px);min-height:0}
+  section {flex-direction:column;min-height:0;min-width:0;position:relative}
+  .screen {display:grid;place-items:center;flex:1;width:100%;min-height:0;overflow:hidden;background-color:#0e0b19;background-image:radial-gradient(#38294f 1px,transparent 1px);background-size:14px 14px}
+  canvas {display:block;cursor:pointer;max-width:100%;max-height:100%;image-rendering:pixelated;touch-action:manipulation}
+  footer {flex-direction:column;gap:6px;width:100%;padding:6px 24px 17px;border-top:1px solid var(--line);background:#1c162e}
+  .track {width:100%;display:flex;align-items:center;gap:18px}
+  input {cursor:pointer;flex:1;min-width:0;height:24px;accent-color:var(--gold);margin:0}
+  time {font:600 13px/1.5 Consolas,monospace;white-space:nowrap;color:var(--muted)}
+  .controls {gap:8px;width:100%}
+  .controls button{min-width:78px}
+  #play {min-width:92px}
+  #caption {font-size:clamp(16px,1.45vw,22px);margin-left:auto;color:var(--gold);font-weight:900}
+  aside {min-height:0;display:grid;grid-template-rows:auto 1fr auto;border-left:1px solid var(--line);background:#211933;padding:18px;gap:15px}
+  aside>div {justify-content:space-between}
+  aside b {font-size:20px}
+  #count {font:800 14px Consolas,monospace;color:var(--gold)}
+  #grid {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(7,minmax(53px,1fr));align-items:stretch;gap:6px;overflow:auto;scrollbar-width:thin}
+  #grid button {padding:0 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px}
+  #grid i {width:clamp(30px,5vh,50px);aspect-ratio:1;display:block;background:url(./portraits.png) 0 0 / 700% 500%;background-position:calc(var(--ix)*100%/6) calc(var(--iy)*100%/4);image-rendering:pixelated;flex-shrink:1;min-height:0}
+  p {margin:0;color:var(--muted);font-size:12px;text-align:center}
+  @media(max-width:900px),(max-height:540px){
+    main {display:flex}
+    section {width:100%}
+    header {height:56px;padding:0 12px;gap:8px}
+    header strong,aside {display:none}
+    header img{width:27px}
+    h1 {font-size:16px;padding:0;border:0}
+    #picker {display:block;min-width:0;max-width:calc(100vw - 190px);font-size:14px;padding:6px}
+    .bar button {padding:6px 9px;font-size:13px}
+    footer {padding:4px 14px 12px}
+    .controls {justify-content:center}
+    .controls button {padding:8px;min-width:65px}
+  }
+  @media(max-width:580px){#caption,header img {display:none}.controls button {flex:1}.track{gap:10px}}
+  @media(max-width:375px){h1{display:none}#picker{max-width:calc(100vw - 130px)}}
+  @media(max-height:460px) and (orientation:landscape){
+    header {height:44px}
+    footer{flex-direction:row;gap:15px;padding:5px 12px}
+    .controls{width:auto}
+    #caption{display:none}
+    .controls button{padding:4px 10px}
+  }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="./logo.svg" alt=""><strong>省际擂台</strong><h1>终结一击</h1>
+    <select aria-label="选择获胜地区" id="picker"></select>
+    <div class="bar"><button id="land">横屏</button><button id="port">竖屏</button></div>
+  </header>
+  <main>
+    <section aria-label="终结动画">
+      <div class="screen"><canvas role="img"></canvas></div>
+      <footer>
+        <div class="track"><input id="seek" type="range" aria-label="播放进度" step="1" min="0" value="0"><time></time></div>
+        <div class="controls">
+          <button id="prev">‹ 上一个</button><button id="play">播放</button><button id="next">下一个 ›</button>
+          <span aria-live="polite" id="caption"></span>
+        </div>
+      </footer>
+    </section>
+    <aside>
+      <div><b>选择胜者</b><span id="count"></span></div>
+      <div id="grid"></div>
+      <p>← → 切换地区　·　空格播放或暂停</p>
+    </aside>
+  </main>
+  <script type="module" src="./preview.js"></script>
+</body>
+</html>

@@ -1,8 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bank, counts, draw } from '../bank.js'
-import { spawn } from 'node:child_process'
-import { once } from 'node:events'
+import { startArena } from './support.js'
 import WebSocket from 'ws'
 const lookup = new Map(bank.map((q) => [q.q, q.o[0]]))
 test('Distinct questions, four valid options and unambiguous generated answers', () => {
@@ -39,25 +38,28 @@ test('Distinct questions, four valid options and unambiguous generated answers',
   }
 })
 test('Regional scenes cover all 34 teams, rotate and prioritize both players', () => {
-  const byRegion=Object.groupBy(bank.filter(q=>q.cat==='家乡梗'), q=>q.province)
-  assert.equal(Object.keys(byRegion).length,34)
-  for(const [province,rows] of Object.entries(byRegion)){
-    assert.equal(rows.length,4)
-    assert(rows.every(q=>q.note && q.o.every(x=>x.trim())))
-    const teams=[province,province==='安徽'?'澳门':'安徽']
-    const duel=draw('家乡梗',new Map(),teams)
-    assert.equal(new Set(duel.map(q=>q.province)).size,5)
-    for(const t of teams)assert(duel.some(q=>q.province===t))
-    const mixed=draw('综合',new Map(),teams)
-    const jokes=mixed.filter(q=>q.cat==='家乡梗')
-    assert.equal(jokes.length,1)
+  const byRegion = Object.groupBy(
+    bank.filter((q) => q.cat === '家乡梗'),
+    (q) => q.province,
+  )
+  assert.equal(Object.keys(byRegion).length, 34)
+  for (const [province, rows] of Object.entries(byRegion)) {
+    assert.equal(rows.length, 4)
+    assert(rows.every((q) => q.note && q.o.every((x) => x.trim())))
+    const teams = [province, province === '安徽' ? '澳门' : '安徽']
+    const duel = draw('家乡梗', new Map(), teams)
+    assert.equal(new Set(duel.map((q) => q.province)).size, 5)
+    for (const t of teams) assert(duel.some((q) => q.province === t))
+    const mixed = draw('综合', new Map(), teams)
+    const jokes = mixed.filter((q) => q.cat === '家乡梗')
+    assert.equal(jokes.length, 1)
     assert(teams.includes(jokes[0].province))
   }
-  const seen=new Map()
-  for(let i=0;i<=counts.家乡梗;i++){
-    const match=draw('综合',seen,['四川','福建'])
-    assert.equal(match.filter(q=>q.cat==='家乡梗').length,i<counts.家乡梗?1:0)
-    for(const q of match) seen.set(q.id,i)
+  const seen = new Map()
+  for (let i = 0; i <= counts.家乡梗; i++) {
+    const match = draw('综合', seen, ['四川', '福建'])
+    assert.equal(match.filter((q) => q.cat === '家乡梗').length, i < counts.家乡梗 ? 1 : 0)
+    for (const q of match) seen.set(q.id, i)
   }
 })
 test('Complete mixed pool before repeating any question, and long runs for every category', () => {
@@ -79,13 +81,8 @@ test('Complete mixed pool before repeating any question, and long runs for every
   }
 })
 test('Server enforces province, category, synchronized choices, reconnect, result isolation and timeout', async (t) => {
-  const child = spawn(process.execPath, ['server.js'], {
-    env: { ...process.env, NODE_ENV: 'test', PORT: '0', HOST: '127.0.0.1' },
-    stdio: ['ignore', 'pipe', 'inherit'],
-  })
-  t.after(() => child.kill())
-  const port = +(await once(child.stdout, 'data'))[0].toString().split(' ').at(-1)
-  const origin = 'http://127.0.0.1:' + port
+  const { origin, stop } = await startArena({ ROUND_MS: '800', REVEAL_MS: '60' })
+  t.after(stop)
   assert.equal((await fetch(origin + '/data/questions.json')).status, 404)
   async function client(cookie) {
     cookie ??= (await fetch(origin)).headers.get('set-cookie').split(';')[0]
@@ -130,23 +127,49 @@ test('Server enforces province, category, synchronized choices, reconnect, resul
     assert(!('key' in x))
     used.push(x.q)
     const n = x.o.indexOf(lookup.get(x.q))
-    a.send('answer', { round, n })
-    a.send('answer', { round, n: (n + 1) % 4 })
-    const partial = await b.get('game', (m) => question(m) && m.ready)
-    assert(!('key' in partial))
-    assert(!('choices' in partial))
+    assert.equal(x.instant, true)
     if (round === 1) {
       b.socket.terminate()
       b = await client(b.cookie)
       assert.equal((await b.get('game', question)).q, x.q)
     }
-    b.send('answer', { round, n: (n + 1) % 4 })
+    a.send('answer', { round, n: round === 1 ? (n + 1) % 4 : n })
+    a.send('answer', { round, n: round === 1 ? n : (n + 1) % 4 })
     const revealed = await a.get('game', (m) => m.phase === 'reveal' && m.round === round)
     assert.equal(revealed.key, n)
-    assert.equal(revealed.choices[0], n)
+    const opposite = await b.get('game', (m) => m.phase === 'reveal' && m.round === round)
+    assert.equal(revealed.choices[0], round === 1 ? (n + 1) % 4 : n)
+    assert.equal(revealed.attacker, round === 1 ? 1 : 0)
+    assert.equal(revealed.damage, 25)
+    assert.equal(opposite.attacker, 1 - revealed.attacker)
+    assert.deepEqual(opposite.hp, [...revealed.hp].reverse())
+    assert.deepEqual(opposite.elapsed, [...revealed.elapsed].reverse())
+    assert.equal(revealed.first, 0)
+    assert.equal(revealed.choices[1], null)
+    assert.equal(revealed.elapsed[1], null)
+    assert.equal(revealed.counter, round === 1)
+    assert.equal(opposite.first, 1)
+    b.send('answer', { round, n })
+    assert.deepEqual(
+      revealed.hp,
+      [
+        [100, 75],
+        [75, 75],
+        [75, 50],
+        [75, 25],
+        [75, 0],
+      ][round],
+    )
   }
   const r = (await a.get('end')).receipt
-  assert.equal(r.right, 5)
+  assert.equal(r.right, 4)
+  assert.equal(r.attempts, 5)
+  assert.equal(r.review[1].counter, true)
+  assert.equal(r.ruleset, 'hp')
+  assert.equal(r.score, 75)
+  assert.equal(r.other, 0)
+  assert.equal(r.review[0].attacker, 0)
+  assert.equal(r.regionDelta, 16)
   assert.equal(r.delta, 16)
   assert.equal((await b.get('end')).receipt.delta, -16)
   assert.equal((await a.get('board')).board[0].province, '广东')
@@ -160,7 +183,9 @@ test('Server enforces province, category, synchronized choices, reconnect, resul
   a.send('bot', { mode: '数学' })
   const end = (await a.get('end')).receipt
   assert.equal(end.right, 0)
-  assert.equal(end.review.length, 5)
+  assert(end.review.length === 5 || (end.review.length === 4 && end.score === 0))
+  assert.equal(end.other, 100)
+  assert.equal(end.score, 100 - 25 * end.review.filter((q) => q.attacker === 1).length)
   assert(end.review.every((r) => r.cat === '数学' && r.mine === null))
   assert.equal((await a.get('lobby', (d) => d.me.history.length === 3)).me.rating, 1516)
 })

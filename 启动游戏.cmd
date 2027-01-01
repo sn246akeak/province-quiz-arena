@@ -13,7 +13,10 @@ curl.exe --noproxy "*" -fsS http://127.0.0.1:3288/logo.svg 2>nul | findstr /C:"c
  start "" "http://127.0.0.1:3288/"
  exit /b 0
 )
-if not exist node_modules\ws\package.json (
+set ARENA_INSTALL=0
+if not exist node_modules\ws\package.json set ARENA_INSTALL=1
+if not exist node_modules\ip2region\data\ip2region_v6.xdb set ARENA_INSTALL=1
+if "%ARENA_INSTALL%"=="1" (
  call npm.cmd ci --omit=dev
  if errorlevel 1 (
   pause

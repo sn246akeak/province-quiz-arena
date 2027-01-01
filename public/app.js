@@ -1,6 +1,24 @@
+import { fighters, rules } from './roster.js'
+import { paintArena } from './arena.js'
+import { sharedCode, feedback, reviewLabel, unanswered, clientSession, socketOrigin } from './client.js'
+import { config } from './config.js'
+import { finishDuration, victory } from './finishers.js'
+import { paintFinale } from './finale.js'
+
 const $ = (s) => document.querySelector(s)
 const main = $('main'),
   modal = $('dialog')
+if (!modal.showModal) {
+  modal.dataset.fallback = ''
+  modal.showModal = () => {
+    modal.open = true
+    modal.setAttribute('open', '')
+  }
+  modal.close = () => {
+    modal.open = false
+    modal.removeAttribute('open')
+  }
+}
 const icons = {
   sound: '<path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/>',
   mute: '<path d="M3 9h4l5-4v14l-5-4H3zM16 10l5 5m-5 0 5-5"/>',
@@ -17,6 +35,9 @@ const icons = {
   bot: '<rect x="3" y="7" rx="3" width="18" height="13"/><path d="M12 7V3m-1 0h2m-5 9v2m8-2v2M1 12v3m22-3v3"/>',
   pin: '<path d="M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13z"/><circle cx="12" cy="9" r="2.6"/>',
   check: '<path d="M4 12l5 5L20 6"/>',
+  share:
+    '<circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><circle cx="5" cy="12" r="3"/><path d="m8 10 7-4m-7 8 7 4"/>',
+  chain: '<path d="m9 15 6-6m-3-3 2-2a5 5 0 1 1 7 7l-3 3m-6 4-2 2a5 5 0 0 1-7-7l3-3"/>',
   copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M4 16V4h11"/>',
 }
 function ic(id) {
@@ -121,7 +142,21 @@ let me,
   room,
   toastTimer,
   connected = false
-let sound = localStorage.sound !== 'off',
+const readSetting = (key) => {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+const saveSetting = (key, value) => {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    /* embedded browsers may disable storage */
+  }
+}
+let sound = readSetting('sound') !== 'off',
   ctx
 const routes = { home: '对战大厅', board: '省份排行', stats: '我的战绩' }
 const names = {
@@ -206,26 +241,208 @@ function provinceName(p) {
         : '省')
   )
 }
-function banner(home = me.province, away = '随机对手', change = false) {
+const rankedArea = () => me.region.province || me.province
+const portrait = (p) => {
+  const n = provinces.indexOf(p)
   return (
-    '<div class="arena">' +
+    '<span class="portrait" aria-hidden="true" style="--ix:' +
+    (n % 7) +
+    ';--iy:' +
+    Math.floor(n / 7) +
+    '"></span>'
+  )
+}
+
+const images = {}
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+let stage,
+  nextFrame,
+  lastPaint = 0,
+  scene
+let finale, finaleAt, finaleTimer, afterFinale
+let insets = {}
+function readInsets() {
+  if (screen !== 'finale' || !stage) return
+  const layout = getComputedStyle(stage)
+  insets = Object.fromEntries(
+    ['top', 'right', 'bottom', 'left'].map((side) => [
+      side,
+      parseFloat(layout.getPropertyValue('--safe-' + side)) || 0,
+    ]),
+  )
+}
+function imageUrl(key) {
+  if (key === 'stage') return './stage.webp'
+  if (key.startsWith('finish-')) return './finish/' + key.slice(7) + '.png'
+  return './fighters/' + key + '.png'
+}
+function startStage() {
+  cancelAnimationFrame(nextFrame)
+  stage = $('canvas[data-home]')
+  if (!stage) return
+  readInsets()
+  const fighting = screen === 'game'
+  const [home, away] = [stage.dataset.home, stage.dataset.away]
+  scene = { home, away, lobby: !fighting, result: stage.dataset.result ? Number(stage.dataset.result) : null }
+  if (fighting) Object.assign(scene, { hp: game.hp, attacker: game.attacker, impactAt: game.impactAt })
+  const keys = ['stage', fighters[home].id, fighters[away].id]
+  if (fighting) keys.push('finish-' + fighters[home].id, 'finish-' + fighters[away].id)
+  if (screen === 'finale' || (screen === 'end' && finale)) keys.push('finish-' + fighters[finale.winner].id)
+  for (const key in images) if (!keys.includes(key)) delete images[key]
+  for (const key of keys) {
+    if (images[key]) continue
+    const img = new Image()
+    img.onload = drawNow
+    img.onerror = () => {
+      delete images[key]
+    }
+    img.src = imageUrl(key)
+    images[key] = img
+  }
+  drawNow()
+}
+function drawNow() {
+  cancelAnimationFrame(nextFrame)
+  lastPaint = 0
+  draw(performance.now())
+}
+function draw(now) {
+  if (!stage || document.hidden) return
+  const reduced = reduceMotion.matches
+  const frameTime = screen === 'finale' || (scene.attacker != null && now - scene.impactAt < 1100) ? 16 : 49
+  if (!lastPaint || now - lastPaint >= frameTime) {
+    lastPaint = now
+    const cssWidth = stage.clientWidth,
+      cssHeight = stage.clientHeight
+    const factor = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(1800000 / (cssWidth * cssHeight)))
+    const width = Math.floor(cssWidth * factor)
+    const height = Math.floor(cssHeight * factor)
+    if (height && width) {
+      if (width !== stage.width || height !== stage.height) {
+        stage.width = width
+        stage.height = height
+      }
+      const loaded = {}
+      for (const key in images) if (images[key].naturalWidth) loaded[key] = images[key]
+      if (screen === 'finale') {
+        const ctx = stage.getContext('2d')
+        ctx.save()
+        ctx.scale(width / cssWidth, height / cssHeight)
+        paintFinale(ctx, cssWidth, cssHeight, finale, loaded, now - finaleAt, reduced, insets)
+        ctx.restore()
+      } else if (loaded.stage) paintArena(stage.getContext('2d'), width, height, scene, loaded, now, reduced)
+    }
+  }
+  if (!reduced) nextFrame = requestAnimationFrame(draw)
+}
+window.addEventListener('resize', () => {
+  readInsets()
+  drawNow()
+})
+reduceMotion.addEventListener?.('change', drawNow)
+
+function arenaCanvas(home, away, result) {
+  return (
+    '<canvas aria-hidden="true" data-home="' +
+    home +
+    '" data-away="' +
+    away +
+    '"' +
+    (result != null ? ' data-result="' + result + '"' : '') +
+    '></canvas>'
+  )
+}
+function banner(home = me.province, away, change = false, result) {
+  const opponent = away || (home === '辽宁' ? '广东' : '辽宁')
+  return (
+    '<div class="arena showcase">' +
+    arenaCanvas(home, opponent, result) +
     vs +
     '<div class="badges">' +
     (change
-      ? button('choose', ic('pin') + provinceName(home) + ic('down'), 'badge red')
-      : '<span class="badge red">' + provinceName(home) + '</span>') +
+      ? button('choose', ic('pin') + home + ' · ' + fighters[home].name + ic('down'), 'badge red')
+      : '<span class="badge red">' + home + ' · ' + fighters[home].name + '</span>') +
     '<span class="badge blue">' +
-    (away === '随机对手' ? '<i>?</i> ' + away : provinceName(away)) +
+    (away ? away + ' · ' + fighters[away].name : '<i>?</i> 随机对手') +
     '</span></div></div>'
   )
 }
+function fightScene(g) {
+  const reveal = g.phase === 'reveal'
+  const attack = reveal && g.attacker != null
+  const age = attack ? Math.max(0, performance.now() - g.impactAt) : 0
+  const hurt = attack ? 1 - g.attacker : null
+  const player = (side, p) => {
+    const hp = g.hp[side]
+    const before = hp + (side === hurt ? g.damage : 0)
+    return (
+      '<div class="side ' +
+      (side ? 'away' : 'mine') +
+      '">' +
+      '<div class="idline"><span>' +
+      (side ? (g.kind === '陪练' ? '陪练' : '对手') : '我方') +
+      '</span><b>' +
+      p +
+      '</b><small>' +
+      fighters[p].name +
+      '</small></div>' +
+      '<div class="health" role="meter" aria-label="' +
+      p +
+      '血量" aria-valuemin="0" aria-valuemax="' +
+      rules.hp +
+      '" aria-valuenow="' +
+      hp +
+      '" style="--hp:' +
+      hp +
+      '%;--before:' +
+      before +
+      '%">' +
+      '<div class="drain"></div><div class="life"></div><strong>' +
+      hp +
+      '</strong></div></div>'
+    )
+  }
+  let effect = ''
+  if (attack) {
+    const winner = g.attacker === 0 ? g.home : g.away
+    effect =
+      '<div class="move ' +
+      (g.attacker ? 'is-blue' : '') +
+      '">' +
+      (g.counter ? '反击 · ' : '') +
+      fighters[winner].move +
+      '</div>' +
+      '<span class="damage ' +
+      (hurt ? 'to-right' : '') +
+      '">−' +
+      g.damage +
+      '</span>' +
+      (g.hp[hurt] === 0 ? '<strong class="ko">K.O.</strong>' : '')
+  } else if (reveal)
+    effect = '<div class="block">' + (g.instant ? '无人抢答' : g.tied ? '同时答对' : '双方未命中') + '</div>'
+  return (
+    '<div class="arena duel ' +
+    (attack ? 'hit' : '') +
+    '" style="--age:' +
+    age +
+    'ms">' +
+    arenaCanvas(g.home, g.away) +
+    '<div class="hud">' +
+    player(0, g.home) +
+    '<div id="clock" class="timer"></div>' +
+    player(1, g.away) +
+    '</div>' +
+    effect +
+    '<div class="track"><div></div></div></div>'
+  )
+}
 function homePage() {
-  const p = board.find((r) => r.province === me.province)
+  const p = board.find((r) => r.province === rankedArea())
   const rank = board.indexOf(p) + 1
   return (
     title('为家乡而战！') +
     '<section class="card fight">' +
-    banner(me.province, '随机对手', true) +
+    banner(me.province, null, true) +
     '<div class="setup"><div class="topics">' +
     Object.keys(names)
       .filter((c) => counts[c])
@@ -238,10 +455,16 @@ function homePage() {
     '</div>' +
     '<div class="meta"><span>' +
     ic('time') +
-    '每局 5 题 <em>·</em> 每题 12 秒</span><span>' +
+    '最多 ' +
+    rules.rounds +
+    ' 题 <em>·</em> 每题 ' +
+    rules.seconds +
+    ' 秒</span><span>' +
     counts[mode].toLocaleString('en-US') +
     ' 道题</span>' +
     button('bot', ic('bot') + '单人练习' + ic('next'), 'link') +
+    '</div><div class="geo-note">' +
+    regionLine() +
     '</div></div></section>' +
     '<div class="dashboard"><section class="card mini"><h3>' +
     pixel('chart') +
@@ -274,12 +497,13 @@ function rankings() {
       .map(
         (r, i) =>
           '<div class="rank ' +
-          (r.province === me.province ? 'mine' : '') +
+          (r.province === rankedArea() ? 'mine' : '') +
           '"><b>' +
           (r.games ? i + 1 : '—') +
           '</b><strong>' +
+          portrait(r.province) +
           r.province +
-          (r.province === me.province ? ' · 我' : '') +
+          (r.province === rankedArea() ? ' · 我' : '') +
           '</strong><span>' +
           r.games +
           '</span><span>' +
@@ -322,6 +546,7 @@ function stats() {
             ' · ' +
             r.mode +
             '</small></div><strong>' +
+            (r.ruleset === 'hp' ? '血量 ' : '') +
             r.score +
             ' : ' +
             r.other +
@@ -339,7 +564,7 @@ function waiting() {
   return (
     title('寻找对手中') +
     '<section class="card fight">' +
-    banner() +
+    banner(rankedArea()) +
     '<div class="panel center"><h2><span class="spinner"></span>正在匹配异省玩家 · <span id="elapsed">0</span>s</h2><p>' +
     mode +
     '题库 · 仅匹配同题库的真人玩家</p><div class="actions">' +
@@ -347,6 +572,12 @@ function waiting() {
     button('practice', '改为单人练习', 'btn primary') +
     '</div></div></section>'
   )
+}
+function regionLine() {
+  if (me.region.source === 'ip')
+    return ic('pin') + '排位代表' + me.region.province + '（IP 归属） · 好友和练习可自选'
+  if (me.region.source === 'local') return ic('pin') + '本地试玩 · 可自选代表地区'
+  return ic('pin') + '未识别到所在地区，可先玩好友对战或练习'
 }
 function gamePage() {
   const g = game,
@@ -362,17 +593,14 @@ function gamePage() {
     g.mode +
     '</b><span>' +
     (g.round + 1) +
-    ' / 5 题</span></div>' +
+    ' / ' +
+    g.rounds +
+    ' 题</span></div>' +
     '<section class="card fight quiz">' +
-    banner(g.home, g.away) +
-    '<div class="score"><b>' +
-    g.score[0] +
-    '</b><small>我方</small><strong id="clock"></strong><small>' +
-    (g.kind === '陪练' ? '电脑陪练' : '对手') +
-    '</small><b>' +
-    g.score[1] +
-    '</b></div><div class="track"><div></div></div>' +
-    '<div class="question' + (g.cat==='家乡梗'?' hometown':'') + '"><h2><small>' +
+    fightScene(g) +
+    '<div class="question' +
+    (g.cat === '家乡梗' ? ' hometown' : '') +
+    '"><h2><small>' +
     g.cat +
     '</small>' +
     g.q +
@@ -395,16 +623,49 @@ function gamePage() {
       )
       .join('') +
     '</div>' +
-    '<div class="msg">' +
+    '<div class="msg" role="status">' +
     (end
-      ? (g.pick === null ? '超时未答' : g.key === g.pick ? '回答正确 +' + g.bonus[0] : '回答错误') +
-        (g.note ? ' · ' + g.note : '')
+      ? feedback(g) + (g.note ? ' · ' + g.note : '')
       : g.pick !== null
         ? '已锁定，等待对手作答…'
         : g.ready
           ? '对手已作答'
-          : '答对得 100 分，抢答最高再加 50 分') +
+          : g.instant
+            ? '先选即定胜负，答对进攻，答错被反击'
+            : '抢先答对，打掉对手 ' + rules.hit + ' 点血') +
     '</div></div></section>'
+  )
+}
+function showFinale(destination) {
+  finale = victory(receipt)
+  if (!finale) return go(destination)
+  const replay = screen === destination
+  const expanded = Array.from(document.querySelectorAll('.reviews details'), (el) => el.open)
+  const priorScroll = window.scrollY
+  afterFinale = () => {
+    if (screen !== 'finale') return
+    go(destination)
+    if (!replay) return
+    document.querySelectorAll('.reviews details').forEach((el, i) => {
+      el.open = !!expanded[i]
+    })
+    $('.finale-replay')?.focus({ preventScroll: true })
+    window.scrollTo(0, priorScroll)
+  }
+  finaleAt = performance.now()
+  go('finale')
+  $('.finisher').focus({ preventScroll: true })
+  finaleTimer = setTimeout(afterFinale, finishDuration)
+}
+function finalePage() {
+  const side = finale.winner === finale.loser ? (finale.won ? '我方' : '对手') : ''
+  const label = side + finale.winner + ' · ' + fighters[finale.winner].name + ' 胜！' + finale.line
+  return (
+    '<button class="finisher" data-a="skip" aria-label="' +
+    label +
+    '，点击继续">' +
+    arenaCanvas(finale.winner, finale.loser) +
+    '</button>'
   )
 }
 function summary(r, archive = false) {
@@ -412,20 +673,27 @@ function summary(r, archive = false) {
     title(
       archive ? '对局复盘' : r.outcome === 1 ? '本局胜利！' : r.outcome === -1 ? '本局惜败' : '势均力敌',
     ) +
-    '<section class="card panel center"><small>' +
+    '<section class="card recap">' +
+    (!archive && r.ruleset === 'hp' ? banner(r.home, r.away, false, r.outcome) : '') +
+    '<div class="panel center"><small>' +
     [
       r.forfeit,
       r.kind + '对战',
       r.mode,
-      '答对 ' + r.right + ' / ' + r.total + ' 题',
+      r.attempts != null && r.kind !== '陪练'
+        ? '抢答 ' + r.attempts + ' 次，答对 ' + r.right + ' 次'
+        : '答对 ' + r.right + ' / ' + r.total + ' 题',
       r.kind === '排位' ? '个人积分 ' + signed(r.delta) : '不计积分',
+      r.kind === '排位' && r.ruleset === 'hp' ? r.home + ' ' + signed(r.regionDelta) : '',
     ]
       .filter(Boolean)
       .join(' · ') +
     '</small>' +
     '<div class="versus"><b>' +
     r.home +
-    '</b><strong>' +
+    '</b><strong><small>' +
+    (r.ruleset === 'hp' ? '剩余血量' : '答题得分') +
+    '</small>' +
     r.score +
     ' : ' +
     r.other +
@@ -442,36 +710,48 @@ function summary(r, archive = false) {
           'btn primary',
         ) +
         '</div>') +
+    (victory(r) ? button('replay', '重看终结动画', 'link finale-replay') : '') +
     '<div class="reviews">' +
     (r.review
       .map(
         (q, i) =>
           '<details><summary><b class="o' +
-          (q.points ? 1 : -1) +
+          (q.mine === null ? 0 : q.mine === q.key ? 1 : -1) +
           '">' +
-          (q.points ? '✓' : '×') +
+          (q.mine === null ? '–' : q.mine === q.key ? '✓' : '×') +
           '</b> ' +
           (i + 1) +
           '. ' +
           q.q +
-          '<span>+' +
-          q.points +
+          '<span>' +
+          (r.ruleset !== 'hp' ? '+' + q.points : reviewLabel(q)) +
           '</span></summary><p>正确答案　<b>' +
           q.o[q.key] +
           '</b> ' +
           q.note +
           '</p><p>你的答案　' +
-          (q.o[q.mine] ?? '未作答') +
+          (q.o[q.mine] ?? unanswered(q)) +
           '　对手　' +
-          (q.o[q.theirs] ?? '未作答') +
-          '</p></details>',
+          (q.o[q.theirs] ?? unanswered(q)) +
+          '</p>' +
+          (r.ruleset === 'hp'
+            ? '<p>抢答用时　' +
+              q.elapsed.map((t) => (t === null ? unanswered(q) : displayTime(t))).join(' / ') +
+              '　血量 ' +
+              q.hp.join(' : ') +
+              '</p>'
+            : '') +
+          '</details>',
       )
       .join('') || '<small class="center">对局提前结束，没有已完成的题目。</small>') +
-    '</div></section>'
+    '</div></div></section>'
   )
 }
+const displayTime = (value) => (value === null ? '超时' : (value / 1000).toFixed(3) + ' 秒')
 function render() {
   if (!me) return
+  document.body.classList.toggle('playing', screen === 'game')
+  document.body.classList.toggle('finishing', screen === 'finale')
   $('nav').innerHTML = Object.keys(routes)
     .map((r) => button(r, ic(r) + routes[r], screen === r ? 'active' : ''))
     .join('')
@@ -481,12 +761,15 @@ function render() {
     board: rankings,
     waiting,
     game: gamePage,
+    finale: finalePage,
     end: () => summary(receipt),
     archive: () => summary(receipt, true),
   }[screen]()
+  startStage()
   tick()
 }
 function go(next) {
+  clearTimeout(finaleTimer)
   modal.close()
   screen = next
   render()
@@ -494,24 +777,203 @@ function go(next) {
 }
 function tick() {
   if ($('#elapsed')) $('#elapsed').textContent = Math.floor((Date.now() - started) / 1000)
+  const expiry = $('#expiry')
+  if (expiry && room) {
+    const t = Math.ceil(Math.max(0, room.expires - Date.now()) / 1000)
+    expiry.textContent = Math.floor(t / 60) + ' 分 ' + (t % 60) + ' 秒'
+  }
   if (!$('#clock')) return
   const left = Math.max(0, game.until - Date.now())
-  $('#clock').textContent = game.phase === 'reveal' ? 'VS' : Math.ceil(left / 1000) + 's'
+  $('#clock').textContent = game.phase === 'reveal' ? 'VS' : Math.ceil(left / 1000)
+  $('#clock').classList.toggle('urgent', left < 3500 && game.phase === 'ask')
   $('.track div').style.width = (game.phase === 'reveal' ? 100 : (100 * left) / game.duration) + '%'
   $('.track div').style.background = left < 3500 && game.phase === 'ask' ? '#f45b44' : '#ffcd37'
 }
 setInterval(tick, 80)
 function send(type, extra = {}) {
-  if (sock.readyState !== 1) return toast('连接已断开，请稍候')
+  if (sock?.readyState !== 1) return toast('连接已断开，请稍候')
   sock.send(JSON.stringify({ type, mode, ...extra }))
 }
-function connect() {
-  sock = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host)
+const launch = new URL(location.href)
+let requestedCode = launch.searchParams.get('room') || new URLSearchParams(launch.hash.slice(1)).get('room')
+let invite = null
+let checkingCode = false
+function clearInvite() {
+  requestedCode = null
+  invite = null
+  checkingCode = false
+  const url = new URL(location.href)
+  if (url.searchParams.has('room') || url.hash.startsWith('#room=')) {
+    url.searchParams.delete('room')
+    if (url.hash.startsWith('#room=')) url.hash = ''
+    try {
+      history.replaceState(null, '', url)
+    } catch {}
+  }
+}
+function linkFor(code) {
+  const url = new URL(config.share || location.href)
+  url.search = ''
+  url.hash = ''
+  url.searchParams.set('room', code)
+  return url.href
+}
+async function copy(value, success) {
+  try {
+    await navigator.clipboard.writeText(value)
+    toast(success)
+  } catch {
+    const input = $('#share-link')
+    if (!input) return
+    const link = input.value
+    input.value = value
+    input.focus()
+    input.select()
+    let ok = false
+    try {
+      ok = document.execCommand('copy')
+    } catch {}
+    if (ok) input.value = link
+    toast(ok ? success : '已选中，请长按复制')
+  }
+}
+async function share() {
+  const url = linkFor(room.code)
+  try {
+    await navigator.share({
+      title: '省际擂台',
+      text:
+        me.province +
+        fighters[me.province].name +
+        '发来挑战，' +
+        room.mode +
+        '五题见胜负！房间码 ' +
+        room.code,
+      url,
+    })
+  } catch (e) {
+    if (e.name !== 'AbortError') copy(url, '邀请链接已复制')
+  }
+}
+function showRoom(d) {
+  room = { ...d, expires: Date.now() + d.remaining }
+  const holding = d.opponent ? '对手已入房，等待双方回到游戏' : '等待好友应战'
+  popup(
+    d.host ? '好友房间' : '已接受挑战',
+    '<div class="center"><div class="inviting">' +
+      portrait(me.province) +
+      '<span>' +
+      me.province +
+      ' · ' +
+      fighters[me.province].name +
+      '</span></div><p>' +
+      d.mode +
+      ' · ' +
+      holding +
+      '</p>' +
+      '<strong class="code">' +
+      d.code +
+      '</strong>' +
+      '<p class="expiry">有效时间还剩 <span id="expiry"></span></p>' +
+      (d.host
+        ? '<input readonly id="share-link" aria-label="邀请链接" value="' +
+          linkFor(d.code) +
+          '">' +
+          button('copy-link', ic('chain') + '复制邀请链接', 'btn primary') +
+          '<div class="room-tools">' +
+          button('copy', ic('copy') + '复制房间码', 'link') +
+          (typeof navigator.share === 'function' ? button('share', ic('share') + '分享给好友', 'link') : '') +
+          '</div>' +
+          (['localhost', '127.0.0.1', '[::1]'].includes(new URL(linkFor(d.code)).hostname)
+            ? '<small>本机地址仅供本机试玩。跨设备请从局域网或公网地址进入。</small>'
+            : '')
+        : '<p>房主返回后自动开赛，请保持页面打开。</p>') +
+      '</div>',
+    'room',
+  )
+  tick()
+}
+function showInvite(d) {
+  invite = d
+  popup(
+    '收到好友挑战',
+    '<div class="center challenge">' +
+      portrait(d.province) +
+      '<h3>' +
+      d.province +
+      ' · ' +
+      fighters[d.province].name +
+      '</h3>' +
+      '<p>' +
+      d.mode +
+      '题库 · 房间码 ' +
+      d.code +
+      '<br>最多 5 题，抢答正确出招，答错被反击</p>' +
+      button(
+        'choose',
+        portrait(me.province) + '我方 · ' + me.province + ' ' + fighters[me.province].name + ic('down'),
+        'link invite-area',
+      ) +
+      button('accept', swords + '立即应战', 'btn primary') +
+      button('decline', '返回大厅', 'link') +
+      '</div>',
+  )
+}
+document.addEventListener('visibilitychange', () => {
+  if (connected) send('presence', { visible: !document.hidden })
+  if (!document.hidden) drawNow()
+})
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted && sock?.readyState === 1) send('presence', { visible: true })
+})
+const server = config.server || location.origin
+const standalone = config.standalone || window.top !== window.self
+const getConnection =
+  standalone &&
+  clientSession({
+    server,
+    read: readSetting,
+    write: saveSetting,
+    async post(url, headers) {
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 9000)
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers,
+          credentials: 'omit',
+          signal: controller.signal,
+        })
+        if (!res.ok) throw Error('无法获取会话')
+        return await res.json()
+      } finally {
+        clearTimeout(timer)
+      }
+    },
+  })
+let retries = 0
+function retry() {
+  connected = false
+  $('.online').textContent = '正在重连'
+  $('.online').classList.remove('on')
+  if (!me) $('.loading').textContent = '暂时连不上对战服务，正在重试…'
+  else toast('连接中断，正在重连…')
+  setTimeout(connect, Math.min(1000 * 2 ** retries++, 8000))
+}
+async function connect() {
+  try {
+    const target = standalone ? await getConnection() : { url: socketOrigin(server) + '/', protocols: [] }
+    sock = new WebSocket(target.url + (document.hidden ? '?hidden=1' : ''), target.protocols)
+  } catch {
+    retry()
+    return
+  }
   sock.onclose = (e) => {
     connected = false
     $('.online').textContent = '已断开'
     $('.online').classList.remove('on')
     if (e.code === 4001) {
+      if (screen === 'finale') afterFinale()
       popup(
         '已在其他页面打开',
         '<p>同一浏览器只支持一个在线身份。测试双人对战请使用独立浏览器或无痕窗口。</p>' +
@@ -519,19 +981,26 @@ function connect() {
       )
       return
     }
-    toast('连接中断，正在重连…')
-    setTimeout(connect, 1500)
+    retry()
   }
   sock.onmessage = (e) => {
     const d = JSON.parse(e.data)
     switch (d.type) {
       case 'init':
         connected = true
+        retries = 0
+        checkingCode = false
+        if (invite) requestedCode = invite.code
+        invite = null
         provinces = d.provinces
         counts = d.counts
         room = null
-        screen = 'home'
+        if (!['finale', 'end', 'archive'].includes(screen)) {
+          clearTimeout(finaleTimer)
+          screen = 'home'
+        }
         modal.close()
+        if (document.hidden) send('presence', { visible: false })
         break
       case 'online':
         $('.online').classList.add('on')
@@ -541,33 +1010,73 @@ function connect() {
         me = d.me
         board = d.board
         if (screen === 'home') render()
+        if (requestedCode && !checkingCode && !d.busy) {
+          checkingCode = true
+          if (/^[1-9]\d{5}$/.test(requestedCode)) send('preview', { code: requestedCode })
+          else {
+            clearInvite()
+            toast('邀请链接中的房间码无效')
+          }
+        }
         break
       case 'board':
         board = d.board
         if (['board', 'home'].includes(screen)) render()
         break
+      case 'cancelled':
+        if (screen === 'waiting') go('home')
+        toast('已暂停匹配，请回到大厅重新匹配')
+        break
       case 'waiting':
         started = Date.now()
         go('waiting')
         break
+      case 'invite':
+        checkingCode = false
+        requestedCode = null
+        showInvite(d)
+        break
       case 'room':
-        room = d.code
-        popup(
-          '好友房间',
-          '<div class="center"><p>分享房间码给好友 · ' +
-            d.mode +
-            '题库</p><strong class="code">' +
-            room +
-            '</strong><p>等待好友加入，房间码 10 分钟内有效</p>' +
-            button('copy', ic('copy') + '复制房间码', 'btn primary') +
-            '</div>',
-        )
+        clearInvite()
+        showRoom(d)
         break
       case 'game': {
+        mode = d.mode
         const fresh = screen !== 'game'
+        // Keep answer buttons mounted if the opponent taps during a local pointer gesture.
+        if (!fresh && game.round === d.round && d.phase === 'ask' && game.phase === 'ask') {
+          game = { ...d, until: Math.min(game.until, Date.now() + d.remaining), pending: game.pending }
+          if (d.pick !== null) {
+            document.querySelectorAll('.option').forEach((el, i) => {
+              el.disabled = true
+              el.classList.toggle('picked', i === d.pick)
+            })
+          }
+          $('.msg').textContent = d.pick !== null ? '已锁定，等待对手作答…' : '对手已作答'
+          tick()
+          break
+        }
+        if (invite || requestedCode || room) clearInvite()
         room = null
-        game = { ...d, until: Date.now() + d.remaining }
-        if (game.phase === 'reveal') beep(game.bonus[0] ? 900 : 165, 240)
+        const reveal = d.phase === 'reveal'
+        const age = reveal ? Math.max(0, d.revealDuration - d.remaining) : 0
+        game = { ...d, until: Date.now() + Math.max(0, d.remaining), impactAt: performance.now() - age }
+        if (
+          reveal &&
+          modal.open &&
+          modal.querySelector('[data-a=confirm]') &&
+          (game.hp.includes(0) || game.round + 1 === game.rounds)
+        )
+          modal.close()
+        if (reveal && age < 380) {
+          const current = game
+          if (game.attacker != null) {
+            beep(330, 80)
+            setTimeout(() => {
+              if (current === game && screen === 'game') beep(current.attacker === 0 ? 820 : 128, 155)
+            }, 410 - age)
+          } else beep(175, 85)
+        }
         if (fresh) go('game')
         else render()
         break
@@ -575,10 +1084,21 @@ function connect() {
       case 'end':
         receipt = d.receipt
         mode = receipt.mode
-        go('end')
+        showFinale('end')
         beep(receipt.outcome === 1 ? 1100 : 350, 340)
         break
       case 'error':
+        if (checkingCode || invite) {
+          clearInvite()
+          popup(
+            '挑战已失效',
+            '<p>' +
+              d.message +
+              '。请让好友重新发起挑战。</p>' +
+              button('friends', '用房间码加入', 'btn primary'),
+          )
+          break
+        }
         if (room) {
           room = null
           modal.close()
@@ -589,6 +1109,8 @@ function connect() {
   }
 }
 function closeDialog() {
+  if (invite && modal.classList.contains('area-picker')) return showInvite(invite)
+  if (invite) clearInvite()
   if (room) {
     room = null
     send('cancel')
@@ -607,11 +1129,14 @@ function leave() {
   )
 }
 function action(a) {
+  if (a === 'skip' && screen === 'finale') return afterFinale()
+  if (a === 'replay' && (screen === 'archive' || screen === 'end')) return showFinale(screen)
+  if (screen === 'finale' && a !== 'reload') return
   if (a === 'reload') return location.reload()
   if (a === 'close') return closeDialog()
   if (a === 'sound') {
     sound = !sound
-    localStorage.sound = sound ? 'on' : 'off'
+    saveSetting('sound', sound ? 'on' : 'off')
     tools()
     beep(680)
     return
@@ -619,7 +1144,10 @@ function action(a) {
   if (a === 'help')
     return popup(
       '玩法说明',
-      '<p><b>代表家乡出战</b><br>点击熊猫下方的省份切换代表地区。开始匹配后，系统将寻找同题库、不同省份的真人对手。</p><p><b>5 题定胜负</b><br>每题 12 秒，选定后不能修改。答对得 100 分，按剩余时间最多再得 50 分。总分相同为平局。可按 A–D 或 1–4 作答。</p><p><b>省份排行</b><br>排位胜负按双方实力更新个人与省份积分，初始 1500 分。主动退出或掉线超过 15 秒判负。好友房和电脑陪练不计积分。</p>' +
+      '<p><b>比知识，拼手速</b><br>每题 12 秒，选 A–D 或按 1–4。真人对战中，服务器收到的第一个选择立即定胜负。答对就出招，答错则由对手反击。无人抢答不扣血。单人练习会等双方作答或超时，最快答对者进攻。</p>' +
+        '<p><b>每人 100 血，每击 25 点</b><br>血量归零即败。最多 5 题，剩余血量多的一方获胜，同血量平局。</p>' +
+        '<p><b>好友对战</b><br>创建房间后发送链接或 6 位码，10 分钟内可加入。同省也能打，好友赛和陪练不计榜。</p>' +
+        '<p><b>跨省真人排位</b><br>匹配同题库、不同地区的在线玩家。系统在服务器本地根据 IP 估计省份，仅展示地区。网络出口可能与实际所在地不同。本地试玩可手选省份。排位胜负更新个人和省份积分，主动退出或掉线超过 15 秒判负。</p>' +
         button('close', '知道了', 'btn primary'),
     )
   if (!connected || !me) return toast('等待服务器连接')
@@ -628,8 +1156,21 @@ function action(a) {
     send('leave')
     return
   }
-  if (a.startsWith('pick-')) return send('answer', { n: +a.slice(5), round: game.round })
-  if (screen === 'game') return leave()
+  if (a.startsWith('pick-')) {
+    if (screen !== 'game' || game.pick !== null || game.phase !== 'ask' || game.pending) return
+    game.pending = true
+    document.querySelectorAll('.option').forEach((el, i) => {
+      el.disabled = true
+      el.classList.toggle('picked', i === +a.slice(5))
+    })
+    $('.msg').textContent = game.instant ? '正在判定抢答…' : '已提交，等待结果…'
+    send('answer', { n: +a.slice(5), round: game.round })
+    return
+  }
+  if (screen === 'game') {
+    if (game.phase === 'reveal' && (game.round + 1 === game.rounds || game.hp.includes(0))) return
+    return leave()
+  }
   if (a === 'practice') {
     send('cancel')
     send('bot')
@@ -646,21 +1187,40 @@ function action(a) {
     render()
     return
   }
-  if (a === 'choose' || (a === 'queue' && !localStorage.chosenProvince)) {
+  if (a === 'queue' && me.region.source === 'unknown')
+    return popup(
+      '无法确认排位地区',
+      '<p>当前网络未识别到省级归属。可以换一个网络重新进入，或先邀请好友、单人练习。</p>' +
+        button('friends', '好友对战', 'btn primary'),
+    )
+  if (a === 'choose' || (a === 'queue' && me.region.source === 'local' && !readSetting('chosenProvince'))) {
     const queued = a === 'queue'
     return popup(
       queued ? '选择省份，开始匹配' : '选择代表省份',
-      '<div class="provinces">' +
+      '<p class="area-hint">' +
+        regionLine() +
+        '</p><div class="provinces">' +
         provinces
-          .map((p) => button((queued ? 'play-' : 'area-') + p, p, p === me.province ? 'selected' : ''))
+          .map((p) =>
+            button(
+              (queued ? 'play-' : 'area-') + p,
+              portrait(p) + '<span>' + p + '</span><small>' + fighters[p].name + '</small>',
+              p === me.province ? 'selected' : '',
+            ),
+          )
           .join('') +
         '</div>',
+      'area-picker',
     )
   }
   if (a.startsWith('area-') || a.startsWith('play-')) {
     const province = a.slice(5)
     send('province', { province })
-    localStorage.chosenProvince = province
+    saveSetting('chosenProvince', province)
+    if (invite) {
+      me.province = province
+      return showInvite(invite)
+    }
     modal.close()
     if (a.startsWith('play-')) send('queue')
     return
@@ -670,29 +1230,32 @@ function action(a) {
     go('archive')
     return
   }
+  if (a === 'decline') return closeDialog()
+  if (a === 'accept' && invite) return send('join', { code: invite.code })
   if (a === 'friends')
     return popup(
       '好友对战',
-      '<p>创建房间，邀请好友来一场 ' +
+      '<p>发起一场' +
         mode +
-        ' 对决。好友对战不计积分。</p>' +
-        button('create', '创建房间', 'btn primary') +
-        '<div class="divider">或使用房间码加入</div><form><input type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="输入 6 位房间码" aria-label="房间码"><button class="btn">加入</button></form>',
+        '对决。好友点开邀请链接即可应战，也能用 6 位房间码加入。</p>' +
+        button('create', ic('chain') + '创建房间', 'btn primary') +
+        '<div class="divider">或加入好友的房间</div><form><input type="text" inputmode="numeric" maxlength="512" autocomplete="off" required placeholder="6 位房间码或邀请链接" aria-label="房间码"><button class="btn">加入</button></form>',
     )
-  if (a === 'copy') {
-    navigator.clipboard
-      ?.writeText(room)
-      .then(() => toast('房间码已复制'))
-      .catch(() => toast('请手动复制房间码'))
-    if (!navigator.clipboard) toast('请手动复制房间码')
-    return
-  }
+  if (a === 'copy-link' && room) return copy(linkFor(room.code), '邀请链接已复制')
+  if (a === 'copy' && room) return copy(room.code, '房间码已复制')
+  if (a === 'share' && room) return share()
   if (['bot', 'queue', 'create'].includes(a)) send(a)
 }
 document.addEventListener('click', (e) => {
   const target = e.target.closest('[data-a]')
   if (!target) return
-  if (!ctx && window.AudioContext) ctx = new AudioContext()
+  if (!ctx && window.AudioContext) {
+    try {
+      ctx = new AudioContext()
+    } catch {
+      /* audio is optional */
+    }
+  }
   beep(490, 45)
   action(target.dataset.a)
 })
@@ -702,9 +1265,12 @@ modal.oncancel = (e) => {
 }
 modal.onsubmit = (e) => {
   e.preventDefault()
-  send('join', { code: $('input').value })
+  const code = sharedCode(modal.querySelector('form input').value)
+  if (!code) return toast('请填入 6 位房间码或邀请链接')
+  send('join', { code })
 }
 document.addEventListener('keydown', (e) => {
+  if (screen === 'finale' && e.key === 'Escape') return afterFinale()
   if (modal.open || e.repeat || screen !== 'game' || game.pick !== null || game.phase !== 'ask') return
   const k = '1234abcd'.indexOf(e.key.toLowerCase())
   if (k >= 0) action('pick-' + (k % 4))

@@ -4,3 +4,5 @@ data/*.sqlite*
 *.err
 *.zip
 test/*.png
+dist/
+docs/ai-coding-workflow/

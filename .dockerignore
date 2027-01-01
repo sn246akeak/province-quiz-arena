@@ -3,8 +3,14 @@
 !package-lock.json
 !server.js
 !bank.js
+!region.js
+!rooms.js
+!sessions.js
+!duel.js
 !public/
 !public/**
+public/strong.woff2
+public/arena.webp
 !licenses/
 !licenses/**
 !data/

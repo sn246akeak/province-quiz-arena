@@ -4,15 +4,20 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>省际擂台 · 全国答题对战</title>
-    <link rel="icon" href="/logo.svg" />
-    <link rel="preload" href="/arena.webp" as="image" />
-    <link rel="preload" href="/strong.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/style.css" />
+    <meta
+      name="description"
+      content="好友发来挑战！答对出招，答错被反击，最多 5 题决胜。支持跨省真人匹配和 6 位房间码。"
+    />
+    <meta name="theme-color" content="#fff6de" />
+    <link rel="icon" href="./logo.svg" />
+    <link rel="preload" href="./stage.webp" as="image" />
+    <link rel="preload" href="./arena-ui.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
     <header>
       <div class="top">
-        <button data-a="home" class="brand"><img src="/logo.svg" alt="" />省际擂台</button>
+        <button data-a="home" class="brand"><img src="./logo.svg" alt="" />省际擂台</button>
         <nav></nav>
         <div class="tools">
           <span class="online">连接中</span><button class="icon" data-a="sound"></button
@@ -23,6 +28,6 @@
     <main><section class="card loading">正在进入擂台…</section></main>
     <dialog></dialog>
     <div class="toast" role="status"></div>
-    <script type="module" src="/app.js"></script>
+    <script type="module" src="./app.js"></script>
   </body>
 </html>

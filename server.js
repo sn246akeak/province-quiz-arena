@@ -1,17 +1,19 @@
 import http from 'node:http'
 import { readFileSync } from 'node:fs'
-import { randomBytes, randomInt } from 'node:crypto'
+import { randomInt } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { WebSocketServer } from 'ws'
 import { draw, counts } from './bank.js'
 
-const provinces =
-  '北京 天津 河北 山西 内蒙古 辽宁 吉林 黑龙江 上海 江苏 浙江 安徽 福建 江西 山东 河南 湖北 湖南 广东 广西 海南 重庆 四川 贵州 云南 西藏 陕西 甘肃 青海 宁夏 新疆 台湾 香港 澳门'.split(
-    ' ',
-  )
+import { fighters, provinces, rules } from './public/roster.js'
+import { identifyRegion } from './region.js'
+import { Duel } from './duel.js'
+import { createRoomService } from './rooms.js'
+import { clientSessions, setGuestCookie } from './sessions.js'
+
 const testing = process.env.NODE_ENV === 'test'
-const duration = testing ? Number(process.env.ROUND_MS || 600) : 12000,
-  revealMs = testing ? Number(process.env.REVEAL_MS || 60) : 1950
+const duration = testing ? Number(process.env.ROUND_MS || 600) : rules.seconds * 1000,
+  revealMs = testing ? Number(process.env.REVEAL_MS || 60) : 1550
 const db = new DatabaseSync(testing ? ':memory:' : process.env.ARENA_DB || 'data/arena.sqlite')
 db.exec(`PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, province TEXT, rating INTEGER DEFAULT 1500, streak INTEGER DEFAULT 0);
@@ -20,6 +22,16 @@ db.exec(`PRAGMA journal_mode=WAL;
  CREATE INDEX IF NOT EXISTS timeline ON results(id,at DESC);
  CREATE TABLE IF NOT EXISTS seen(id TEXT,q TEXT,at INTEGER,PRIMARY KEY(id,q));`)
 const sql = (s) => db.prepare(s)
+// Previous games were scored by points. Never relabel those results as health.
+const columns = new Set(
+  sql('PRAGMA table_info(results)')
+    .all()
+    .map((r) => r.name),
+)
+if (!columns.has('ruleset')) db.exec("ALTER TABLE results ADD COLUMN ruleset TEXT DEFAULT 'points'")
+if (!columns.has('regionDelta')) db.exec('ALTER TABLE results ADD COLUMN regionDelta INTEGER DEFAULT 0')
+if (!columns.has('attempts')) db.exec('ALTER TABLE results ADD COLUMN attempts INTEGER')
+if (!columns.has('forfeit')) db.exec("ALTER TABLE results ADD COLUMN forfeit TEXT DEFAULT ''")
 for (const p of provinces) sql('INSERT OR IGNORE INTO ranks(province) VALUES (?)').run(p)
 const rank = (p) => sql('SELECT * FROM ranks WHERE province=?').get(p)
 const profile = (id) => sql('SELECT province,rating,streak FROM users WHERE id=?').get(id)
@@ -28,7 +40,7 @@ const board = () =>
 const record = (id) => ({
   ...profile(id),
   ...sql(
-    `SELECT count(*) games,coalesce(sum(outcome=1),0) wins,coalesce(sum(right),0) correct,coalesce(sum(total),0) answers FROM results WHERE id=? AND kind='排位'`,
+    `SELECT count(*) games,coalesce(sum(outcome=1),0) wins,coalesce(sum(right),0) correct,coalesce(sum(coalesce(attempts,total)),0) answers FROM results WHERE id=? AND kind='排位'`,
   ).get(id),
   history: sql('SELECT * FROM results WHERE id=? ORDER BY at DESC LIMIT 20')
     .all(id)
@@ -37,35 +49,41 @@ const record = (id) => ({
 const files = {
   '/': 'text/html',
   '/app.js': 'text/javascript',
+  '/client.js': 'text/javascript',
+  '/config.js': 'text/javascript',
   '/style.css': 'text/css',
-  '/arena.webp': 'image/webp',
-  '/strong.woff2': 'font/woff2',
+  '/stage.webp': 'image/webp',
+  '/roster.js': 'text/javascript',
+  '/arena.js': 'text/javascript',
+  '/finishers.js': 'text/javascript',
+  '/finishers.html': 'text/html',
+  '/preview.js': 'text/javascript',
+  '/finale.js': 'text/javascript',
+  ...Object.fromEntries(Object.values(fighters).map(({ id }) => ['/finish/' + id + '.png', 'image/png'])),
+  '/portraits.png': 'image/png',
+  ...Object.fromEntries(Object.values(fighters).map(({ id }) => ['/fighters/' + id + '.png', 'image/png'])),
+  '/arena-ui.woff2': 'font/woff2',
   '/logo.svg': 'image/svg+xml',
 }
-const token = (req) => req.headers.cookie?.match(/(?:^|;\s*)arena=([0-9a-f]{48})(?:;|$)/)?.[1]
+const sessions = clientSessions((id) => !!profile(id))
 const server = http.createServer((req, res) => {
   const path = req.url.split('?')[0]
+  if (path === '/client-session') return sessions.issue(req, res)
   if (!Object.hasOwn(files, path)) {
     res.writeHead(404).end()
     return
   }
-  if (path === '/' && !token(req))
-    res.setHeader(
-      'Set-Cookie',
-      'arena=' +
-        randomBytes(24).toString('hex') +
-        '; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000' +
-        (req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''),
-    )
+  if (path === '/') setGuestCookie(req, res)
   try {
     const bytes = readFileSync('public' + (path === '/' ? '/index.html' : path))
     res
       .writeHead(200, {
-        'Content-Type': files[path] + '; charset=utf-8',
-        'Cache-Control': path.match(/woff2|webp/) ? 'public,max-age=86400' : 'no-cache',
+        'Content-Type': files[path] + (files[path].startsWith('text/') ? '; charset=utf-8' : ''),
+        'Cache-Control': path.match(/woff2|webp|png/) ? 'public,max-age=3600' : 'no-cache',
         'X-Content-Type-Options': 'nosniff',
         'Content-Security-Policy':
-          "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors 'self'",
+          "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors " +
+          sessions.frameAncestors,
       })
       .end(bytes)
   } catch {
@@ -74,16 +92,21 @@ const server = http.createServer((req, res) => {
 })
 const peers = new Map(),
   queue = new Set(),
-  rooms = new Map()
+  rooms = createRoomService({
+    send,
+    fail: (p, text) => fail(p, text),
+    start,
+    lobby,
+    drop: (p) => {
+      if (!p.sock && !p.match && !p.room) peers.delete(p.id)
+    },
+  })
 const ws = new WebSocketServer({
   server,
   maxPayload: 2048,
-  verifyClient: ({ req, origin }) => {
-    try {
-      return !!token(req) && new URL(origin).host === req.headers.host
-    } catch {
-      return false
-    }
+  verifyClient: ({ req }) => {
+    req.arenaId = sessions.identify(req)
+    return !!req.arenaId
   },
 })
 function send(p, type, data = {}) {
@@ -91,7 +114,7 @@ function send(p, type, data = {}) {
 }
 const fail = (p, message) => send(p, 'error', { message })
 function lobby(p) {
-  send(p, 'lobby', { me: record(p.id), board: board() })
+  send(p, 'lobby', { me: { ...record(p.id), region: p.region }, busy: !!(p.match || p.room), board: board() })
 }
 function population() {
   const online = [...peers.values()].filter((p) => p.sock).length
@@ -99,38 +122,10 @@ function population() {
 }
 function cancel(p) {
   queue.delete(p)
-  if (p.code) rooms.delete(p.code)
-  clearTimeout(p.expiry)
-  p.code = null
+  rooms.leave(p)
 }
+const rankedArea = (p) => (p.region.source === 'local' ? p.province : p.region.province)
 const ratingChange = (a, b, outcome) => Math.round(32 * ((1 + outcome) / 2 - 1 / (1 + 10 ** ((b - a) / 400))))
-function relative(match, i) {
-  const order = (a) => [a[i], a[1 - i]]
-  const { kind, mode, players, score, round, phase, deadline, questions, choices, review } = match
-  const item = questions[round]
-  return {
-    kind,
-    mode,
-    home: players[i].province,
-    away: players[1 - i].province,
-    score: order(score),
-    round,
-    phase,
-    remaining: deadline - Date.now(),
-    duration,
-    q: item.q,
-    o: item.o,
-    cat: item.cat,
-    pick: choices[i],
-    ready: choices[1 - i] !== null,
-    ...(phase === 'reveal'
-      ? { key: item.key, note: item.note, choices: order(choices), bonus: order(review.at(-1).bonus) }
-      : {}),
-  }
-}
-function sync(m) {
-  m.players.forEach((p, i) => send(p, 'game', relative(m, i)))
-}
 function start(a, b, kind, mode) {
   cancel(a)
   if (b.id) cancel(b)
@@ -139,80 +134,43 @@ function start(a, b, kind, mode) {
       .all(a.id, b.id || '')
       .map((r) => [r.q, r.t]),
   )
-  const m = {
-    players: [a, b],
-    questions: draw(mode, history, [a.province, b.province]),
-    round: 0,
-    score: [0, 0],
-    review: [],
+  const areas = [a, b].map((p) => (kind === '排位' ? rankedArea(p) : p.province))
+  const players = [a, b]
+  let botTimer
+  const match = new Duel({
+    areas,
     kind,
     mode,
-  }
-  a.match = b.match = m
-  ask(m)
+    questions: draw(mode, history, areas),
+    duration,
+    pause: testing ? () => revealMs : undefined,
+    onQuestion(item, duel) {
+      for (const p of players)
+        if (p.id) sql('INSERT OR REPLACE INTO seen VALUES(?,?,?)').run(p.id, item.id, Date.now())
+      if (kind !== '陪练') return
+      const wrong = [0, 1, 2, 3].filter((n) => n !== item.key)
+      const pick = Math.random() < [0.64, 0.48, 0.34][item.tier] ? item.key : wrong[randomInt(3)]
+      const round = duel.round
+      botTimer = setTimeout(() => duel.select(1, round, pick), testing ? 50 : randomInt(2200, 8000))
+    },
+    onUpdate(duel) {
+      players.forEach((p, i) => send(p, 'game', duel.snapshot(i)))
+    },
+    onEnd(duel) {
+      clearTimeout(botTimer)
+      settle(duel)
+    },
+  })
+  match.players = players
+  a.match = b.match = match
+  match.start()
 }
-function ask(m) {
-  m.phase = 'ask'
-  m.deadline = Date.now() + duration
-  m.choices = [null, null]
-  m.bonus = [0, 0]
-  const item = m.questions[m.round]
-  for (const p of m.players)
-    if (p.id) sql('INSERT OR REPLACE INTO seen VALUES(?,?,?)').run(p.id, item.id, Date.now())
-  sync(m)
-  m.timer = setTimeout(() => reveal(m), duration)
-  if (!m.players[1].id) {
-    const wrong = [0, 1, 2, 3].filter((n) => n !== item.key)
-    const pick = Math.random() < [0.64, 0.48, 0.34][item.tier] ? item.key : wrong[randomInt(3)]
-    m.botTimer = setTimeout(() => answer(m, 1, pick), testing ? 50 : randomInt(2200, 8000))
-  }
-}
-function answer(m, i, n) {
-  if (
-    m.phase !== 'ask' ||
-    m.choices[i] !== null ||
-    Date.now() >= m.deadline ||
-    !Number.isInteger(n) ||
-    n < 0 ||
-    n > 3
-  )
-    return
-  m.choices[i] = n
-  if (m.questions[m.round].key === n)
-    m.bonus[i] = 100 + Math.ceil((50 * (m.deadline - Date.now())) / duration)
-  if (m.choices.every((x) => x !== null)) reveal(m)
-  else sync(m)
-}
-function stop(m) {
-  clearTimeout(m.timer)
-  clearTimeout(m.botTimer)
-}
-function reveal(m) {
-  stop(m)
-  m.phase = 'reveal'
-  const { q, o, note, key, cat } = m.questions[m.round]
-  m.review.push({ q, o, note, key, cat, choices: m.choices, bonus: m.bonus })
-  m.score = m.score.map((s, i) => s + m.bonus[i])
-  const pause = !testing && cat === '家乡梗' ? 3500 : revealMs
-  m.deadline = Date.now() + pause
-  sync(m)
-  m.timer = setTimeout(() => {
-    if (m.round === 4) finish(m)
-    else {
-      m.round++
-      ask(m)
-    }
-  }, pause)
-}
-function finish(m, quit = -1) {
-  if (m.phase === 'end') return
-  stop(m)
-  m.phase = 'end'
-  const { players, kind, mode, score, review } = m
-  const result = quit < 0 ? Math.sign(score[0] - score[1]) : quit === 0 ? -1 : 1
+
+function settle(m) {
+  const { players, kind, mode, hp, result, areas } = m
   const rated = kind === '排位'
   const diff = rated ? ratingChange(...players.map((p) => profile(p.id).rating), result) : 0
-  const regional = rated ? ratingChange(...players.map((p) => rank(p.province).rating), result) : 0
+  const regional = rated ? ratingChange(...areas.map((area) => rank(area).rating), result) : 0
   const at = Date.now()
   db.exec('BEGIN IMMEDIATE')
   const receipts = players.map((p, i) => {
@@ -220,8 +178,9 @@ function finish(m, quit = -1) {
     const sign = i === 0 ? 1 : -1,
       outcome = sign * result,
       delta = sign * diff
-    const home = p.province,
-      away = players[1 - i].province
+    const home = areas[i],
+      away = areas[1 - i],
+      regionDelta = sign * regional
     if (rated) {
       sql('UPDATE users SET rating=rating+?,streak=CASE WHEN ?=1 THEN streak+1 ELSE 0 END WHERE id=?').run(
         delta,
@@ -234,47 +193,40 @@ function finish(m, quit = -1) {
         home,
       )
     }
-    const rows = review.map(({ choices, bonus, ...r }) => ({
-      ...r,
-      mine: choices[i],
-      theirs: choices[1 - i],
-      points: bonus[i],
-    }))
-    const right = rows.filter((r) => r.mine === r.key).length
-    sql('INSERT INTO results VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+    const receipt = m.receipt(i)
+    const { right, attempts, forfeit, review: rows } = receipt
+    sql(`INSERT INTO results
+       (id,at,mode,kind,home,away,score,other,outcome,delta,right,total,review,ruleset,regionDelta,attempts,forfeit)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'hp',?,?,?)`).run(
       p.id,
       at,
       mode,
       kind,
       home,
       away,
-      score[i],
-      score[1 - i],
+      hp[i],
+      hp[1 - i],
       outcome,
       delta,
       right,
       rows.length,
       JSON.stringify(rows),
+      regionDelta,
+      attempts,
+      forfeit,
     )
-    return {
-      kind,
-      mode,
-      home,
-      away,
-      score: score[i],
-      other: score[1 - i],
-      outcome,
-      delta,
-      right,
-      total: rows.length,
-      review: rows,
-      forfeit: quit < 0 ? '' : i === quit ? '你已退出' : '对手已退出',
-    }
+    return { ...receipt, regionDelta, delta }
   })
   db.exec('COMMIT')
   players.forEach((p, i) => {
     if (!p.id) return
     p.match = null
+    // A phone can lose its socket after the KO but before the end packet.
+    // Keep only the undelivered result until the original reconnect window ends.
+    if (!p.sock && !receipts[i].forfeit && p.reconnectUntil > Date.now()) {
+      p.missedEnd = receipts[i]
+      return
+    }
     clearTimeout(p.grace)
     if (!p.sock) peers.delete(p.id)
     else {
@@ -289,11 +241,17 @@ function finish(m, quit = -1) {
 }
 function handle(p, data) {
   const { type, mode = '综合', province, code } = data
+  if (type === 'presence') {
+    p.visible = data.visible !== false
+    if (p.room) rooms.sync(p.room)
+    else if (!p.visible && queue.delete(p)) send(p, 'cancelled')
+    return
+  }
   if (p.match) {
     const m = p.match,
       i = m.players.indexOf(p)
-    if (type === 'answer' && data.round === m.round) answer(m, i, data.n)
-    if (type === 'leave') finish(m, i)
+    if (type === 'answer') m.select(i, data.round, data.n)
+    if (type === 'leave' && !m.terminal()) m.finish(i)
     return
   }
   if (type === 'cancel') {
@@ -301,7 +259,8 @@ function handle(p, data) {
     lobby(p)
     return
   }
-  if (queue.has(p) || p.code) return
+  if (queue.has(p) || p.room) return
+  if (type === 'preview') return rooms.preview(p, code)
   if (type === 'province' && provinces.includes(province)) {
     p.province = province
     sql('UPDATE users SET province=? WHERE id=?').run(province, p.id)
@@ -311,7 +270,12 @@ function handle(p, data) {
   if (typeof mode !== 'string' || !Object.hasOwn(counts, mode)) return
   p.mode = mode
   if (type === 'queue') {
-    const opponents = [...queue].filter((o) => o.province !== p.province && o.mode === mode && o.sock)
+    const area = rankedArea(p)
+    if (!area) return fail(p, '暂时无法识别所在地区，可以先玩好友对战或单人练习')
+    if (!p.visible) return send(p, 'cancelled')
+    const opponents = [...queue].filter(
+      (o) => rankedArea(o) !== area && o.mode === mode && o.sock?.readyState === 1 && o.visible,
+    )
     if (opponents.length) start(opponents[randomInt(opponents.length)], p, '排位', mode)
     else {
       queue.add(p)
@@ -322,40 +286,34 @@ function handle(p, data) {
     const others = provinces.filter((s) => s !== p.province)
     start(p, { province: others[randomInt(others.length)] }, '陪练', mode)
   }
-  if (type === 'create') {
-    if (rooms.size > 10000) return fail(p, '房间已满，请稍后重试')
-    do {
-      p.code = String(randomInt(100000, 1000000))
-    } while (rooms.has(p.code))
-    rooms.set(p.code, p)
-    send(p, 'room', { code: p.code, mode })
-    p.expiry = setTimeout(() => {
-      cancel(p)
-      fail(p, '房间已过期，请重新创建')
-    }, 600000)
-  }
-  if (type === 'join') {
-    const host = rooms.get(code)
-    if (!host || host === p) return fail(p, '房间不存在或已开赛')
-    start(host, p, '好友', host.mode)
-  }
+  if (type === 'create') rooms.create(p, mode)
+  if (type === 'join') rooms.join(p, code)
 }
 ws.on('connection', (sock, req) => {
-  const id = token(req)
+  const id = req.arenaId
   const p = peers.get(id) || { id }
   if (p.sock) {
     p.sock.close(4001, 'another tab')
-    cancel(p)
+    queue.delete(p)
   }
   clearTimeout(p.grace)
   peers.set(id, p)
   p.sock = sock
-  sql("INSERT OR IGNORE INTO users(id,province) VALUES(?,'广东')").run(id)
+  p.visible = !req.url.includes('?hidden=1')
+  p.region = identifyRegion(req)
+  const firstProvince = p.region.province || '广东'
+  sql('INSERT OR IGNORE INTO users(id,province) VALUES(?,?)').run(id, firstProvince)
+  sql('UPDATE users SET province=? WHERE id=? AND province IS NULL').run(firstProvince, id)
   p.province = profile(id).province
-  send(p, 'init', { provinces, counts })
+  send(p, 'init', { provinces, counts, rules })
   lobby(p)
   population()
-  if (p.match) send(p, 'game', relative(p.match, p.match.players.indexOf(p)))
+  if (p.match) send(p, 'game', p.match.snapshot(p.match.players.indexOf(p)))
+  else if (p.room) rooms.sync(p.room)
+  else if (p.missedEnd) {
+    if (p.reconnectUntil > Date.now()) send(p, 'end', { receipt: p.missedEnd })
+    p.missedEnd = null
+  }
   sock.alive = true
   sock.on('pong', () => (sock.alive = true))
   sock.on('error', () => sock.terminate())
@@ -379,12 +337,16 @@ ws.on('connection', (sock, req) => {
   sock.on('close', () => {
     if (p.sock !== sock) return
     p.sock = null
-    cancel(p)
-    if (p.match)
+    queue.delete(p)
+    if (p.room) rooms.sync(p.room)
+    else if (p.match) {
+      p.reconnectUntil = Date.now() + 15000
       p.grace = setTimeout(() => {
-        if (!p.sock && p.match) finish(p.match, p.match.players.indexOf(p))
+        if (p.sock) return
+        if (p.match) p.match.finish(p.match.players.indexOf(p))
+        else if (p.missedEnd) peers.delete(id)
       }, 15000)
-    else peers.delete(id)
+    } else peers.delete(id)
     population()
   })
 })
