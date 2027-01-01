@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>省际擂台 · 全国答题对战</title>
+    <link rel="icon" href="/logo.svg" />
+    <link rel="preload" href="/arena.webp" as="image" />
+    <link rel="preload" href="/strong.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="top">
+        <button data-a="home" class="brand"><img src="/logo.svg" alt="" />省际擂台</button>
+        <nav></nav>
+        <div class="tools">
+          <span class="online">连接中</span><button class="icon" data-a="sound"></button
+          ><button class="icon" data-a="help" title="玩法说明" aria-label="玩法说明"></button>
+        </div>
+      </div>
+    </header>
+    <main><section class="card loading">正在进入擂台…</section></main>
+    <dialog></dialog>
+    <div class="toast" role="status"></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

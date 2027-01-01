@@ -1,0 +1,23 @@
+{
+  "name": "province-quiz-arena",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "test:browser": "node test/browser.js",
+    "bank": "node scripts/build.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@fontsource-variable/noto-sans-sc": "^6.0.2",
+    "china-area-data": "^5.0.1",
+    "opencc-js": "^1.4.2",
+    "playwright": "^1.58.2"
+  }
+}
