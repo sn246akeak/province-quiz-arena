@@ -11,7 +11,7 @@ const {preview}=await import(pathToFileURL(requireGame.resolve('vite')))
 const vite=await preview({root:resolve(game),configFile:false,preview:{host:'127.0.0.1',port:0,open:false},logLevel:'error'})
 let browser
 const errors=[]
-const sizes=[[900,1600],[1080,1920],[1920,1080],[1366,768],[1024,768],[852,393],[667,375],[568,320],[320,568],[360,640],[375,667],[390,844],[412,915],[800,800],[500,900],[1700,720],[1080,1620]]
+const sizes=[[900,1600],[1080,1920],[1920,1080],[1366,768],[1024,768],[852,393],[667,375],[568,320],[320,568],[360,640],[375,667],[390,844],[412,915],[800,800],[500,900],[1700,720],[1080,1620],[799,800],[801,800],[1080,1080],[600,600],[1245,1599]]
 const shots=new Set([0,2,4,7,8,11,13,15])
 const file=name=>resolve(out,name)
 try{
@@ -28,7 +28,7 @@ try{
        const rect=sel=>document.querySelector(sel)?.getBoundingClientRect()
        const round=Math.round
        const within=(el,r)=>r.x>=-1 && r.y>=-1 && r.right<=innerWidth+1 && r.bottom<=innerHeight+1
-       const tests=Array.from(document.querySelectorAll('.page:not(.sheet) button,.name,.brand,.hud,.question,.response,.hit,.page .score,.page .lead,.pageTop,.pageTop button,.page .panel,.status,h1,'+['.sheet .caption',...extras].join(',')))
+       const tests=Array.from(document.querySelectorAll('.page:not(.sheet) button,.name,.ring,.hud,.question,.response,.hit,.page .score,.pageTop,.pageTop button,.page .panel,.status,'+['.sheet .caption',...extras].join(',')))
        const failures=[]
        for(const e of tests){
           const box=e.getBoundingClientRect()
@@ -42,7 +42,12 @@ try{
           }
           if(!e.classList.contains('scroll')&&e.scrollWidth>e.clientWidth+3 && e.clientWidth)failures.push('clip '+name)
        }
-       const w=rect('.ring'),a=rect('.brand')||rect('.status'),b=rect('.panel'),x=rect('.question h2')||rect('h1')
+       const w=rect('.ring'),a=rect('.status')||w,b=rect('.panel')
+       if(document.querySelector('.home')){
+         if(innerWidth>=innerHeight && innerWidth>=535){
+           if(w.right>=b.left || Math.abs(w.height-b.height)>1)failures.push('home columns')
+         }else if(w.bottom>=b.top || w.height<innerHeight*.32)failures.push('home rows')
+       }
        const dims=o=>o?[o.x,o.y,o.width,o.height].map(round):null
        const fraction=(a&&b&&w)?[Math.round((Math.max(w.right,b.right)-Math.min(w.x,b.x))/innerWidth*100),Math.round((Math.max(w.bottom,b.bottom)-Math.min(a.top,b.top))/innerHeight*100)]:null
        return {ring:dims(w),panel:dims(b),fill:fraction,failures}
@@ -57,7 +62,8 @@ try{
  await p.goto('http://127.0.0.1:'+vite.httpServer.address().port+'/?launchPlatform=pc')
  await at('#match').waitFor()
  await p.evaluate(()=>document.fonts.ready)
- assert.equal(await p.getByText(/单人练习|训练模式/).count(),0)
+ assert.equal(await p.locator('.home .brand,.home .lead,.home header,.home h1').count(),0)
+ assert.doesNotMatch(await at('.home').innerText(),/单人练习|单人训练|训练模式|优先匹配真人|暂无对手|五题决胜|信不信你答不过我/)
  await check('home')
  await click('#province-board','.board-placeholder')
  await at('[data-act=reload]').waitFor()

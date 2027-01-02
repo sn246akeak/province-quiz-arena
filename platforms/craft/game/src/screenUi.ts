@@ -22,7 +22,7 @@ export function mountScreenUi(scene: Phaser.Scene) {
   const options={cdnBaseUrl:runtime.cdnBase, baseUrl:document.baseURI}
   const loader=createAssetLoader({...options,concurrency:4})
   const images:Record<string,CanvasImageSource>={}
-  const base=['stage','icons','portraits','mark','gd','ln','finish-gd','finish-ln']
+  const base=['stage','icons','portraits','gd','ln','finish-gd','finish-ln']
   for(const key of base)images[key]=scene.textures.get(key).getSourceImage() as HTMLImageElement
   const url=(key:string)=>resolveAssetUrl(slotUrl(key),options)
   root.style.setProperty('--icons','url("'+url('icons')+'")')
@@ -75,18 +75,6 @@ export function mountScreenUi(scene: Phaser.Scene) {
     layoutTopHudPanels(container,dock,forbidden,{uiScale:ui.scale,bounds,
       orientation:ui.logical.orientation,gap:4})
     const target=root.querySelector<HTMLElement>('#arena')
-    if(target && root.querySelector('.brand')){
-      const ring=target.parentElement!
-      // Keep header artwork and its lettering clear of the top border without shifting the topic panel.
-      ring.style.marginTop=''
-      ring.style.flexBasis=''
-      const top=ring.getBoundingClientRect().top
-      const clear=Math.max(0,...dock.map(d=>d.getBoundingClientRect().bottom+7-top))
-      if(clear){
-        ring.style.marginTop=clear*factor+'px'
-        ring.style.flexBasis='calc(28rem - '+clear*factor+'px)'
-      } else ring.style.flexBasis=''
-    }
     const box=target?.getBoundingClientRect()
     arena=box && box.width>0 && box.height>0 ? {x:(box.x-c.x)*scaleX,y:(box.y-c.y)*scaleY,width:box.width*scaleX,height:box.height*scaleY}:null
     // Reserve space for the actual name tags, including touch-friendly ones
@@ -217,7 +205,7 @@ export function mountScreenUi(scene: Phaser.Scene) {
     }
     if(searchTime && game.model.searchUntil){
       const seconds=Math.ceil(Math.max(0,game.model.searchUntil-now)/1000)
-      const value=seconds>0?'优先匹配真人 · '+seconds+' 秒后由机器人接战':'正在连接对手…'
+      const value=seconds>0?'匹配倒计时 '+seconds+' 秒':'正在连接对手…'
       if(value!==prevClock){searchTime.textContent=value;prevClock=value}
     }
     if(expires && game.model.room){

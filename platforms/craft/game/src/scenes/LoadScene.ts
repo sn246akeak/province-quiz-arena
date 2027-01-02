@@ -71,7 +71,7 @@ export class LoadScene extends Phaser.Scene {
   private requiredFiles(): { ready: () => boolean; enqueue: () => void }[] {
     // 按 AssetWiring.md 解析非空地址。必需槽为空时保留缺项，不向 Loader 传空 URL。
     // { ready: () => this.textures.exists(key), enqueue: () => { if (url) this.load.image(key, resolveAssetUrl(url, cdn)); } }
-    return ['stage','portraits','icons','mark','gd','ln','finish-gd','finish-ln'].map(key => ({
+    return ['stage','portraits','icons','gd','ln','finish-gd','finish-ln'].map(key => ({
       ready: () => this.textures.exists(key),
       enqueue: () => {
         const path = slotUrl(key);

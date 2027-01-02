@@ -2,6 +2,7 @@ import { topics } from './QuizGame.js'
 import { fighters, provinces } from './roster.js'
 import { victory } from './finishers.js'
 import { feedback, unanswered } from './feedback.js'
+import { STARTING_POINTS } from '../multiplayer/ProvinceBoard.js'
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const btn=(action,body,cls='',arg='',id='',disabled=false)=>
@@ -32,13 +33,15 @@ function board(s){
   else if(v.state!=='ready')main='<div class="board-placeholder" role="status"><b class="pulse">•••</b><p>正在读取游点灵云榜…</p></div>'
   else {
     const current=v.rows.find(r=>r.province===area)
-    const legend=v.partial?'仅汇总云榜返回的 '+v.players+' 位贡献者':v.players?v.players+' 位玩家已贡献':'还没有跨省胜场，等你拿下首胜'
+    const tied=current && v.rows.some(r=>r!==current && r.rank===current.rank)
+    const region=current?current.province+' · '+(tied?'并列':'')+'第 '+current.rank+' 名':'我的赛区'
+    const legend=v.partial?'仅汇总云榜返回的 '+v.players+' 位贡献者':v.players?v.players+' 位玩家已贡献':'各赛区初始 '+STARTING_POINTS+' 分，同分并列'
     const standings=v.rows.map(r=>'<li class="team'+(r.province===area?' local':'')+'">'+
-      '<span class="place p'+r.rank+'">'+(r.rank||'—')+'</span>'+avatar(r.province)+
+      '<span class="place'+(r.players?' p'+r.rank:'')+'">'+r.rank+'</span>'+avatar(r.province)+
       '<div><strong>'+r.province+(r.province===area?' <i>本区</i>':'')+'</strong><small>'+fighters[r.province].name+'</small></div>'+
-      '<b>'+(r.points?r.points+' 分':'—')+'</b></li>').join('')
-    main='<div class="board-top"><div><small>'+ (current?current.province+'赛区':'我的赛区')+'</small><b>'+
-      (current?.rank?'第 '+current.rank+' 名':current?'暂未上榜':'未识别')+'</b></div><div><small>我的贡献'+(v.mineArea?' · '+v.mineArea:'')+'</small><b>'+v.mine+' 分</b></div>'+
+      '<b>'+r.points+' 分</b></li>').join('')
+    main='<div class="board-top"><div><small>'+region+'</small><b>'+
+      (current?current.points+' 分':'未识别')+'</b></div><div><small>我的贡献'+(v.mineArea?' · '+v.mineArea:'')+'</small><b>'+v.mine+' 分</b></div>'+
       btn('refreshBoard','刷新','small','','refresh-board')+'</div><p class="board-caption">'+legend+'</p>'+
       '<ol class="standings">'+standings+'</ol>'
   }
@@ -52,7 +55,7 @@ function searching(s){
     '</section><section class="panel queue">'+
     '<div class="tag">'+(s.net.search?.selection.mode||s.mode)+'题库 <b>✦</b> '+regionText(s)+'</div>'+
     '<h3 role="status">'+esc(s.searchText)+'</h3><div class="finder" aria-hidden="true"><i></i></div>'+
-    '<p class="hint" id="search-time">优先跨省真人，暂无对手时匹配机器人</p>'+
+    (s.searchUntil?'<p class="hint" id="search-time"></p>':'')+
     btn('cancelSearch','取消匹配','wide','','cancel-match',s.cancelling)+'</section></div>'
 }
 function points(r){
@@ -70,13 +73,10 @@ function points(r){
 function home(s){
   const left=btn('picker',player(s.home)+' ▾','name red','','choose')
   const right='<span class="name blue">等你来战</span>'
-  return '<div class="page home split"><section class="spot">'+
-    '<header class="brand"><img class="dock" src="'+s.mark+'" alt="答题拳手"><div class="titleText dock"><div class="tag"><i></i> '+regionText(s)+' <b>✦</b> 五题决胜</div><h1>信不信你答不过我</h1></div></header>'+
-    arena(s,left+right)+'</section><section class="panel menu">'+
+  return '<div class="page home split">'+arena(s,left+right)+'<section class="panel menu">'+
     '<div class="caption"><strong>选个题库</strong><span>每题 12 秒</span></div>'+
     '<div class="topics">'+topics.map((t,i)=>btn('topic',icon(i)+t,t===s.mode?'chosen':'',t,'topic-'+i)).join('')+'</div>'+
     '<div class="starts">'+btn('match','快速匹配 <b>›</b>','primary','','match')+btn('lobby','好友对战','yellow','','friends')+'</div>'+
-    '<p class="lead">优先匹配真人，暂无对手时匹配机器人</p>'+
     '<div class="foot">'+btn('board','<span class="medal" aria-hidden="true">★</span>省份榜','flat leaderboard','','province-board')+btn('stats',icon(10)+'战绩','flat')+btn('help',icon(11)+'玩法','flat')+'</div>'+
     '</section></div>'
 }
@@ -89,7 +89,7 @@ function picker(s){
 function help(){
   return '<div class="page sheet">'+title('玩法说明')+'<article class="panel scroll rules">'+[
     ['快选快打','选一个题库，点「快速匹配」。先找同题库的在线玩家，优先跨省。擂台等待约 8 秒还没人来，就由机器人接战。网络不可用时直接匹配机器人。'],
-    ['为家乡拿分','进入游戏后，按网络出口 IP 自动选择赛区。跨省真人匹配双方都识别成功，正常打完的胜方加 10 分。省榜按玩家最近获胜的赛区汇总累计贡献。同省、好友、机器人和提前退出均不计分。'],
+    ['为家乡拿分','各赛区初始 '+STARTING_POINTS+' 分，同分并列。进入游戏后，按网络出口 IP 自动选择赛区。跨省真人匹配双方都识别成功，正常打完的胜方加 10 分。省榜按玩家最近获胜的赛区汇总累计贡献。同省、好友、机器人和提前退出均不计分。'],
     ['赛区与角色','点擂台左下角切换好友赛角色。快速匹配优先用 IP 赛区，未识别时可以自选角色。通过 IPIP 获取出口地址，连接失败时尝试 ipify。游戏在本机查询省份，不保存 IP。移动网络或代理可能影响结果。'],
     ['好友对战','同一版本的好友可以在房间列表加入你的擂台。双方就绪后开战，题库由房主选定。等候房间保留 10 分钟，断线请在 15 秒内重连。'],
     ['抢答即出招','每题 12 秒。点 A、B、C、D，或按对应字母、数字 1 至 4。第一个有效答案立即锁定本题，答对进攻，答错对方反击。双方超时不扣血。'],

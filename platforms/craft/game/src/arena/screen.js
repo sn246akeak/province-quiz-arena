@@ -35,7 +35,6 @@ export function createQuiz({images,base,url,loader,signal,markup:show}) {
     toLoad.forEach((k,i)=>{images[k]=bitmaps[i];if(!base.includes(k))resident.add(k)})
   }
   const model=new QuizGame(s=>show(markup(s)),ensure)
-  model.mark=url('mark')
   model.update()
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
   function draw(ctx,area,now,safe){

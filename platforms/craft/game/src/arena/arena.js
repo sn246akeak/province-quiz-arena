@@ -190,7 +190,8 @@ export function paintArena(ctx, width, height, scene, assets, now, reduced = fal
   const shake =
     age < 410 || age > 550 ? 0 : Math.round(Math.sin((age - 410) * 0.16) * 5 * (1 - (age - 410) / 140))
   const floor = lobby ? scene.lobbyFloor ?? 166 : 174
-  const size = Math.round(Math.min(lobby ? floor * .94 : 150, w * (lobby ? 0.375 : 0.356)))
+  // The taller lobby has space for larger fighters on both sides of the VS.
+  const size = Math.round(Math.min(lobby ? floor * .94 : 150, w * (lobby ? 0.43 : 0.356)))
   const anchor = lobby ? 0.236 : 0.226
   const flight = w * (1 - 2 * anchor) - size * 0.62
   ctx.save()
@@ -200,8 +201,12 @@ export function paintArena(ctx, width, height, scene, assets, now, reduced = fal
   ctx.fillRect(0, 0, w, 192)
   if (assets.stage) {
     const offset=lobby ? 168-floor : 0
-    ctx.drawImage(assets.stage, -5+shake,-2-offset,w+10,196)
-    if(offset>0)ctx.drawImage(assets.stage,0,165,512,27,-5,193-offset,w+10,offset+1)
+    // Crop the panoramic backdrop around the sun on tall stages. Keep the
+    // floor aligned to the same source columns as the scenery above it.
+    const span=Math.min(512,Math.round((w+10)*192/196))
+    const start=Math.floor((512-span)/2)
+    ctx.drawImage(assets.stage,start,0,span,192,-5+shake,-2-offset,w+10,196)
+    if(offset>0)ctx.drawImage(assets.stage,start,165,span,27,-5,193-offset,w+10,offset+1)
   }
   if (!reduced) {
     for (let j = 0; j < 9; j++) {

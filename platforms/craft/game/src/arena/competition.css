@@ -1,4 +1,20 @@
 /* Menu, queue, regional standings. Sized by the same stage as the fight. */
+#quiz .home .ring{max-height:39rem}
+@media(min-height:736px){
+ [data-orientation="portrait"] #quiz .home .topics button{min-height:5.3rem}
+ [data-orientation="portrait"] #quiz .home .starts button{min-height:6.4rem}
+ [data-orientation="portrait"] #quiz .home .menu{gap:1.8rem}
+}
+@media(min-aspect-ratio:1/1) and (min-width:535px){
+ #quiz .page.home{align-content:center}
+ #quiz .home .ring{height:auto;max-height:none;align-self:stretch}
+}
+@media(min-aspect-ratio:1/1) and (min-width:700px) and (max-width:845px) and (min-height:531px){
+ #quiz .home .menu{gap:1.9rem;padding:1.8rem}
+ #quiz .home .topics button{min-height:5.2rem;font-size:1.47rem}
+ #quiz .home .topics .mini{display:inline-block}
+ #quiz .home .starts button{min-height:6rem;font-size:1.9rem}
+}
 #quiz .foot{gap:.5rem}
 #quiz .foot button{padding:.45rem .35rem;white-space:nowrap}
 #quiz .foot .leaderboard{color:#ad321c;flex:1.25}
@@ -35,24 +51,24 @@
 #quiz .team b{margin-left:auto;font-size:1.62rem}
 #quiz .team strong{font-size:1.68rem}
 #quiz .team small{font-size:1.18rem}
-@media(orientation:portrait) and (min-width:500px){
- #quiz .page{width:min(100%,48rem)}
- #quiz .brand h1{font-size:3rem}
- #quiz .home .ring,#quiz .results .ring,#quiz .waiting .ring{flex-basis:29rem;max-height:32rem}
- #quiz .answers button{font-size:1.85rem}
- #quiz .fight .spot{max-height:35rem}
- #quiz .question h2{font-size:2.18rem}
+@media(min-width:500px){
+ [data-orientation="portrait"] #quiz .results .ring,[data-orientation="portrait"] #quiz .waiting .ring{flex-basis:29rem;max-height:32rem}
+ [data-orientation="portrait"] #quiz .answers button{font-size:1.85rem}
+ [data-orientation="portrait"] #quiz .fight .spot{max-height:35rem}
+ [data-orientation="portrait"] #quiz .question h2{font-size:2.18rem}
 }
-@media(orientation:landscape) and (min-width:846px) and (min-height:531px){
+@media(min-aspect-ratio:1/1) and (min-width:846px) and (min-height:531px){
  #quiz .page.split{width:min(100%,105rem);grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:2.4rem}
  #quiz .ring,#quiz .ring.live{max-height:none;height:32.5rem}
  #quiz .status{font-size:1.7rem}
- #quiz .menu{gap:2rem;padding:2.1rem}
+ #quiz .menu{gap:2.4rem;padding:2.2rem}
+ #quiz .home .topics button{min-height:5.55rem}
+ #quiz .home .starts button{min-height:6.6rem}
  #quiz .ranks{max-width:none}
  #quiz .page.sheet{max-width:70rem}
  #quiz .standings{display:grid;grid-template-columns:1fr 1fr;gap:.55rem 1.4rem}
 }
-@media(max-width:355px),(orientation:landscape) and (max-width:680px){
+@media(max-width:355px),(min-aspect-ratio:1/1) and (max-width:680px){
  #quiz .foot{gap:0}
  #quiz .foot button{font-size:1.35rem;gap:.32rem}
  #quiz .foot .medal{font-size:1.75rem}

@@ -212,13 +212,42 @@ test('unavailable platform, malformed list and original seat are distinct',async
     }finally{net.dispose()}
   }
 })
+test('each province starts at 1500 exactly once, with no personal or synthetic cloud credits',async()=>{
+  let response={result:'BOARD_NOT_FOUND'}
+  const service={isReady:()=>true,whenReady:async()=>{},on:()=>()=>{}}
+  const board=new ProvinceBoard(service,()=>{},{configure(){},query:async()=>response})
+  for(const data of [response,{result:'ARCHIVED'},{result:'OK',items:[],total:0}]){
+    response=data
+    await board.open()
+    assert.equal(board.view.state,'ready')
+    assert.equal(board.view.mine,0)
+    assert.equal(board.view.players,0)
+    assert.deepEqual(board.view.rows.map(r=>r.province),provinces)
+    assert.equal(board.view.rows.length,34)
+    assert(board.view.rows.every(r=>r.points===1500 && r.rank===1 && r.players===0))
+  }
+  const first={player_id:'a',player_name:'山东',score:10}
+  response={result:'OK',items:[first],self:first}
+  await board.open()
+  assert.equal(board.view.mine,10)
+  assert.deepEqual(board.view.rows[0],{province:'山东',points:1510,rank:1,players:1})
+  assert(board.view.rows.slice(1).every(r=>r.points===1500 && r.rank===2))
+  response.items.push({player_id:'b',player_name:'山东',score:20})
+  for(let i=0;i<2;i++){
+    await board.open()
+    assert.equal(board.view.mine,10)
+    assert.deepEqual(board.view.rows[0],{province:'山东',points:1530,rank:1,players:2})
+    assert.equal(board.view.rows.reduce((sum,row)=>sum+row.points,0),34*1500+30)
+  }
+  board.dispose()
+})
 test('province board handles totals, ties, empty results, errors and loss of identity',async()=>{
   const data={items:[{player_id:'p1',player_name:'河南',score:30},{player_id:'p2',player_name:'海南',score:20},
     {player_id:'p2',player_name:'海南',score:20},{player_id:'p3',player_name:'吉林',score:10},
     {player_id:'p4',extra:{province:'海南'},score:10}],total:15}
   const result=aggregate(data)
   assert.equal(result.rows.length,34);assert.equal(result.players,4);assert(result.partial)
-  assert.deepEqual(result.rows.slice(0,3).map(x=>[x.points,x.rank]),[[30,1],[30,1],[10,3]])
+  assert.deepEqual(result.rows.slice(0,4).map(x=>[x.points,x.rank]),[[1530,1],[1530,1],[1510,3],[1500,4]])
   let active=true,reply={result:'BOARD_NOT_FOUND'}
   const service={isReady:()=>active,whenReady:async()=>{},on:()=>()=>{}}
   const b=new ProvinceBoard(service,()=>{},{configure(){},query:async(_,opt)=>{assert.equal(opt.boardKey,BOARD_KEY);return reply}})
@@ -322,7 +351,7 @@ test('the official leaderboard adapter sums a cross-province match over an in-me
   assert.equal(board.view.players,3)
   assert.equal(board.view.mine,10)
   assert.equal(board.view.mineArea,'广东')
-  assert.equal(board.view.rows.find(x=>x.province==='广东').points,30)
+  assert.equal(board.view.rows.find(x=>x.province==='广东').points,1530)
   assert.equal(board.view.rows.find(x=>x.province==='山西').rank,1)
   assert.equal(requests.length,2)
   board.dispose()

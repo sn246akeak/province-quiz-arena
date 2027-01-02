@@ -15,7 +15,7 @@ body,#loading,#game{background-color:#ffde63;background-image:radial-gradient(#d
 /* The shared UI stage owns display scale. Small screens retain touch-size
    controls. Large stages expand typography and controls as a single layout. */
 #quiz{position:absolute;inset:0;display:grid;place-items:center;pointer-events:auto;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;font:800 1.6rem/1.32 var(--bold);color:var(--ink);padding:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)}
-#quiz :is(h1,h2,h3,h4,p,ul){margin:0}
+#quiz :is(h2,h3,h4,p,ul){margin:0}
 #quiz :is(button,.name){font:inherit;line-height:1.15;display:inline-flex;align-items:center;justify-content:center;gap:.55rem;color:var(--ink);background:white;border:.24rem solid var(--ink);border-radius:1.15rem;padding:.45rem .75rem;min-height:4.35rem;min-width:4.25rem;font-weight:900;box-shadow:0 .28rem var(--ink);cursor:pointer;touch-action:manipulation;appearance:none;text-decoration:none}
 #quiz button:focus-visible{outline:.32rem solid #247cee;outline-offset:.22rem}
 #quiz button:enabled:active{translate:0 .2rem;box-shadow:none;filter:brightness(.96)}
@@ -26,13 +26,8 @@ body,#loading,#game{background-color:#ffde63;background-image:radial-gradient(#d
 #quiz .ring{position:relative;overflow:hidden;isolation:isolate;min-height:12rem;flex:1;width:100%;max-height:29rem}
 #quiz #arena{position:absolute;inset:0;z-index:-1}
 #quiz .spot{flex:1 1 43%;display:flex;flex-direction:column;gap:1.1rem;align-items:center;min-height:0;justify-content:center}
-#quiz .brand{width:100%;display:flex;align-items:center;justify-content:center;gap:1.25rem;min-height:7.5rem}
-.brand img{width:6.8rem;height:6.8rem;transform:translate(var(--host-shift-x,0),var(--host-shift-y,0)) rotate(-6deg)!important;border:.32rem solid var(--ink);border-radius:1.55rem;box-shadow:.2rem .35rem var(--ink)}
-.titleText{display:grid;align-items:center;gap:.42rem}
-#quiz h1{font:950 clamp(2.1rem,7vw / var(--ui-scale),3.45rem)/1.18 var(--bold);letter-spacing:-.06rem;text-shadow:.1rem .2rem #fff8ce;white-space:nowrap}
 #quiz .tag{display:flex;align-items:center;gap:.55rem;font:900 1.38rem/1.3 var(--bold);letter-spacing:.08rem}
 #quiz .tag b{color:#d52526;font-size:1.52rem}
-#quiz .tag i{background:var(--red);width:1rem;height:1rem;border:.18rem solid var(--ink);transform:rotate(45deg)}
 #quiz .vs{display:block;position:absolute;left:50%;top:45%;transform:translate(-50%,-50%) rotate(-8deg);font:italic 1000 4.3rem/1 Arial,sans-serif;letter-spacing:-.38rem;color:var(--gold);-webkit-text-stroke:.62rem var(--ink);paint-order:stroke fill;text-shadow:.14rem .38rem var(--ink)}
 #quiz .rivals{display:flex;justify-content:space-between;position:absolute;inset:auto .8rem .55rem;gap:1.75rem}
 #quiz .name{width:46%;font-size:1.42rem;height:4.2rem;min-height:4.2rem;color:#fff;padding:0 .3rem;box-shadow:0 .2rem var(--ink);border-radius:1rem;white-space:nowrap;letter-spacing:-.03rem}
@@ -52,7 +47,6 @@ body,#loading,#game{background-color:#ffde63;background-image:radial-gradient(#d
 #quiz .starts button b{font:900 2.65rem/.75 var(--copy)}
 #quiz .yellow{background:var(--gold)}
 #quiz .primary{background:var(--red);color:white;text-shadow:0 .13rem #960b20}
-#quiz .lead{font-size:1.4rem;text-align:center;color:var(--grey)}
 #quiz .foot{border-top:.2rem dashed #dfd2bc;padding-top:.85rem}
 #quiz .flat{background:transparent;box-shadow:none;border:none;font-size:1.57rem}
 #quiz .foot button{font-size:1.49rem}
@@ -137,8 +131,6 @@ body,#loading,#game{background-color:#ffde63;background-image:radial-gradient(#d
 @media(max-height:735px){
  #quiz .page{gap:.95rem;padding:1.15rem}
  #quiz .spot{gap:.85rem}
- #quiz .brand{min-height:6.3rem}
- #quiz .brand img{width:5.65rem;height:5.65rem}
  #quiz .menu{gap:1.1rem;padding:1.35rem}
  #quiz .topics button{min-height:4.3rem}
  #quiz .starts button{min-height:5rem}
@@ -152,7 +144,6 @@ body,#loading,#game{background-color:#ffde63;background-image:radial-gradient(#d
 @media(max-width:370px){
  #quiz .topics button{font-size:1.32rem}
  #quiz .topics .mini{display:none}
- #quiz .titleText h1{font-size:2.32rem}
  #quiz .starts button{font-size:1.72rem}
  #quiz .answers button{font-size:1.57rem}
  #quiz .summary p,#quiz .history{font-size:1.28rem}
@@ -173,11 +164,10 @@ body,#loading,#game{background-color:#ffde63;background-image:radial-gradient(#d
  #quiz .summary{gap:.65rem}
  #quiz .hit{top:4.8rem}
 }
-@media(orientation:landscape) and (min-width:535px){
+/* Match the shared stage, where square viewports also use landscape. */
+@media(min-aspect-ratio:1/1) and (min-width:535px){
  #quiz .page.split{width:min(100%,103rem);display:grid;grid-template-columns:1.15fr 1fr;align-items:center;gap:2rem;max-height:60rem;padding:2rem}
  #quiz .spot{align-self:center;height:auto;gap:1.8rem}
- #quiz .brand{margin-bottom:1.6rem}
- #quiz .brand h1{font-size:clamp(2rem,3.5vw / var(--ui-scale),3.7rem)}
  #quiz .ring{flex:none;height:clamp(17rem,28vw / var(--ui-scale),30rem)}
  #quiz .fight .spot{max-height:none;gap:1rem}
  #quiz .ring.live{height:clamp(18rem,31vw / var(--ui-scale),32rem)}
@@ -187,12 +177,10 @@ body,#loading,#game{background-color:#ffde63;background-image:radial-gradient(#d
  #quiz .page.sheet{width:min(95%,68rem)}
  #quiz .roster{grid-template-columns:repeat(5,1fr)}
 }
-@media(orientation:landscape) and (max-width:845px),(orientation:landscape) and (max-height:530px){
+@media(min-aspect-ratio:1/1) and (max-width:845px),(min-aspect-ratio:1/1) and (max-height:530px){
  #quiz .page.split{gap:1.15rem;padding:1.1rem;grid-template-columns:1fr 1.1fr}
  #quiz .ring,#quiz .ring.live{height:min(25rem,48vh / var(--ui-scale))}
  #quiz .menu{gap:.92rem;padding:1.05rem}
- #quiz .brand{gap:.9rem;margin-bottom:0;min-height:5rem}
- #quiz .brand img{width:5.4rem;height:5.4rem}
  #quiz .tag{font-size:1.22rem}
  #quiz .topics button{min-height:4.2rem;font-size:1.29rem}
  #quiz .topics .mini{display:none}
@@ -203,12 +191,12 @@ body,#loading,#game{background-color:#ffde63;background-image:radial-gradient(#d
  #quiz .answers button{font-size:1.52rem;min-height:4.38rem}
  #quiz .answers button b{font-size:1.42rem}
  #quiz .question h2{font-size:1.6rem}
- #quiz .lead,#quiz .response{font-size:1.25rem}
+ #quiz .response{font-size:1.25rem}
  #quiz .summary{gap:.5rem}
  #quiz .foot{padding-top:.25rem}
  #quiz .status{font-size:1.36rem}
 }
-@media(orientation:landscape) and (max-height:380px){
+@media(min-aspect-ratio:1/1) and (max-height:380px){
  #quiz .quiz{gap:.65rem;padding:1rem}
  #quiz .question>span,#quiz .caption span{display:none}
  #quiz .answers{gap:.75rem}
@@ -220,9 +208,7 @@ body,#loading,#game{background-color:#ffde63;background-image:radial-gradient(#d
  #quiz #round{font-size:1.23rem;padding:.5rem}
  #quiz .menu{gap:.72rem;padding:.75rem}
 }
-@media(orientation:landscape) and (max-width:680px){
- #quiz .brand img{width:4.45rem;height:4.45rem}
- #quiz .brand h1{font-size:1.97rem}
+@media(min-aspect-ratio:1/1) and (max-width:680px){
  #quiz .foot .mini{display:none}
  #quiz .topics{gap:.65rem .45rem}
  #quiz .menu{padding:.72rem}
@@ -239,16 +225,16 @@ body,#loading,#game{background-color:#ffde63;background-image:radial-gradient(#d
 #quiz .side1 strong{justify-self:end}
 #quiz .hp{gap:.15rem}
 #quiz .live .hud{top:.48rem}
-#quiz .home .spot,#quiz .results .spot,#quiz .waiting .spot{flex:0 1 auto}
-#quiz .home .ring,#quiz .results .ring,#quiz .waiting .ring{flex:1 1 28rem}
+#quiz .results .spot,#quiz .waiting .spot{flex:0 1 auto}
+#quiz .results .ring,#quiz .waiting .ring{flex:1 1 28rem}
 #quiz .results .panel{gap:1.8rem}
 @media(max-height:680px){
  #quiz .results .panel{gap:.7rem}
  #quiz .hp strong{font-size:1.14rem}
 }
-@media(orientation:landscape) and (min-width:535px){
- #quiz .home .ring,#quiz .results .ring,#quiz .waiting .ring{flex:none}
+@media(min-aspect-ratio:1/1) and (min-width:535px){
+ #quiz .results .ring,#quiz .waiting .ring{flex:none}
 }
-@media(max-width:355px),(orientation:landscape) and (max-width:670px){
+@media(max-width:355px),(min-aspect-ratio:1/1) and (max-width:670px){
  #quiz .hp strong{font-size:1.06rem}
 }

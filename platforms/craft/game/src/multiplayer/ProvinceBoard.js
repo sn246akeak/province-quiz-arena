@@ -5,13 +5,15 @@ import { createLeaderboard } from '../skill-modules/platform-services/leaderboar
 // travels with the province of their latest IP-based win. Never publish a
 // player/account name here and never synthesize entries from local games.
 export const BOARD_KEY='arena_province_wins_v2'
+// One base per province, never per player. Only earned points go to Craft.
+export const STARTING_POINTS=1500
 const EMPTY=new Set(['BOARD_NOT_FOUND','ARCHIVED'])
 const provinceOf=row=>provinces.includes(row?.player_name)?row.player_name:
   provinces.includes(row?.extra?.province)?row.extra.province:null
 const scoreOf=row=>Number.isSafeInteger(row?.score) && row.score>=0?row.score:0
 
 export function aggregate(result,limit=100){
-  const teams=new Map(provinces.map(province=>[province,{province,points:0,players:0}]))
+  const teams=new Map(provinces.map(province=>[province,{province,points:STARTING_POINTS,players:0}]))
   const counted=new Set()
   let skipped=0
   for(const row of result.items){
@@ -25,7 +27,7 @@ export function aggregate(result,limit=100){
   const rows=[...teams.values()].sort((a,b)=>b.points-a.points)
   let players=0
   rows.forEach((r,i)=>{
-    r.rank=!r.points?0:i && r.points===rows[i-1].points?rows[i-1].rank:i+1
+    r.rank=r.points===rows[i-1]?.points?rows[i-1].rank:i+1
     players+=r.players
   })
   const truncated=Number.isSafeInteger(result.total)?result.total>result.items.length:result.items.length>=limit
