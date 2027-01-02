@@ -1,0 +1,7 @@
+game/.craft/
+game/.visualqa/
+game/.agents/
+game/.env*
+game/.dsh/
+game/.vite/
+tests/artifacts/

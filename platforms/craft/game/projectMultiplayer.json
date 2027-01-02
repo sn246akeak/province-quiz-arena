@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "factionSets": {
+    "twoSingles": {
+      "teams": [{ "team": "side", "minPlayers": 1, "maxPlayers": 1, "quantity": 2, "minQuantity": 1, "autoMerging": true }],
+      "teamOverall": { "minTotalPlayers": 1, "totalPlayers": 2 },
+      "desc": "两位选手各占一方，按首个有效选项判定出招"
+    }
+  },
+  "gameModes": {
+    "duel": { "factionSet": "twoSingles", "roomType": "quiz" },
+    "quick": { "factionSet": "twoSingles", "roomType": "quickQuiz" }
+  }
+}

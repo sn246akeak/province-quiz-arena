@@ -1,5 +1,7 @@
 # 省际擂台
 
+**游点灵分支**收录了《信不信你答不过我》的[完整 Phaser 工程](platforms/craft/game/README.md)和[联机、赛区及界面测试](platforms/craft/tests/README.md)。要运行游点灵版，先进入 `platforms/craft/game`，执行 `npm ci` 和 `npm run dev`。后文的根目录启动方式用于网页端。
+
 一款能从聊天链接直接应战的中文像素答题格斗游戏。34 个省级地区各有一位原创角色。电脑和手机可以同场对战，服务器负责出题、抢答顺序、血量和积分。
 
 ## 立即试玩

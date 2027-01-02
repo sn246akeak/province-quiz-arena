@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>信不信你答不过我</title>
+  <link rel="icon" href="./assets/icon.png" type="image/png" />
+  <link rel="apple-touch-icon" href="./assets/icon.png" />
+</head>
+<body>
+  <div id="game"></div>
+  <div id="loading">
+    <div class="loading-panel">
+      <img class="load-icon" src="./assets/mark.png" alt="" />
+      <div class="loading-label">信不信你答不过我</div>
+      <div id="loading-percent" class="loading-percent">0%</div>
+      <div class="loading-bar"><div id="loading-bar-fill" class="loading-bar-fill"></div></div>
+    </div>
+  </div>
+  <script>globalThis.__loadState = { state: "loading", progress: 0 };</script>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

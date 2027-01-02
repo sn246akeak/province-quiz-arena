@@ -1,0 +1,2 @@
+ip2region | https://github.com/lionsoul2014/ip2region/tree/f8b0792b0cd729f5b2593f690aeed225e49c1967/data
+Derived from the public XDB snapshots in ip2region 4.0.1 under the MIT option. Only subdivision boundaries retained, merged and packed. No city or ISP data. See ip2region.txt.
