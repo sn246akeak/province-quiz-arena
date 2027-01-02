@@ -8,7 +8,7 @@
   },
   "scripts": {
     "test": "cd tests && node --test quick.test.mjs && node check-regions.mjs ../../../node_modules/ip2region/data ../game",
-    "test:layout": "node tests/layout.mjs game ../.. tests/artifacts",
+    "test:layout": "node tests/layout.mjs game ../.. tests/artifacts && node tests/board-layout.mjs game ../.. tests/artifacts",
     "regions": "node tests/build-regions.mjs ../../node_modules/ip2region/data game"
   },
   "devDependencies": {

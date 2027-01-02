@@ -33,10 +33,36 @@ for(const family of [4,6]){
     trace.push(String(url))
     assert.equal(opts.credentials,'omit')
     assert.equal(opts.referrerPolicy,'no-referrer')
-    return {ok:true,json:async()=>trace.length===1?{ip:example}:table}
+    return {ok:true,text:async()=>'当前 IP：'+example+'  来自于：故意忽略的地域',json:async()=>table}
   })
   assert.equal(check,'河南');assert.equal(trace.length,2);assert(!trace.join().includes(example))
-  console.log({family,verifiedEnds:seen,provinces:provinces.size,simulatedRoute:check})
+  assert.equal(trace[0],'https://myip.ipip.net/')
+  assert(trace[1].endsWith('/v'+family+'.json'))
+  for(const unavailable of ['failed','http','malformed']){
+    const requests=[]
+    const province=await locateProvince(null,async(url,options)=>{
+      requests.push(String(url))
+      assert.equal(options.credentials,'omit')
+      assert.equal(options.referrerPolicy,'no-referrer')
+      if(requests.length===1){
+        if(unavailable==='failed')throw Error('Offline')
+        return {ok:unavailable!=='http',text:async()=>'<html>redirect</html>'}
+      }
+      return {ok:true,json:async()=>requests.length===2?{ip:example}:table}
+    })
+    assert.equal(requests.length,3)
+    assert.equal(requests[1],'https://api64.ipify.org?format=json')
+    assert.equal(province,'河南')
+    assert(!requests.join().includes(example))
+  }
+  const abort=new AbortController()
+  let tries=0
+  assert.equal(await locateProvince(abort.signal,async()=>{tries++;abort.abort();throw Error('closed')}),null)
+  assert.equal(tries,1)
+  const route=await locateProvince(null,async url=>String(url).includes('myip.ipip.net')?
+    {ok:true,text:async()=>example}:{ok:true,json:async()=>table})
+  assert.equal(route,'河南')
+  console.log({family,verifiedEnds:seen,provinces:provinces.size,simulatedRoute:check,fallback:true,abort:true})
 }
 for(const raw of ['','1.2.3','01.1.1.1','0.0.0.256','::0::','foo','2001:db8:::1','::1:2:3:4:5:6:7:8','fe80::1%eth0'])assert.equal(parseAddress(raw),null)
 assert.deepEqual(parseAddress('::ffff:192.0.2.1'),parseAddress('192.0.2.1'))

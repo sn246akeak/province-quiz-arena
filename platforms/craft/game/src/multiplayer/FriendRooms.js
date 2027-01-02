@@ -105,7 +105,7 @@ export class FriendRooms {
     this.search=search
     this.busy='正在查找对手'
     this.error=''
-    this.events.search('正在寻找在线玩家',search.until)
+    this.events.search('正在寻找在线玩家',0)
     this.limit=setTimeout(()=>this.transition('连接超时'),15000)
     this.find(search).catch(error=>this.rejected(run,error,true))
   }
@@ -139,7 +139,7 @@ export class FriendRooms {
     }
     if(!this.alive(run))return
     const title=roomTitle(selection,true)
-    this.events.search('正在准备擂台',this.search.until)
+    this.events.search('正在准备擂台',0)
     try{
       await this.attach(run,'quick','',title,selection)
     }catch(e){

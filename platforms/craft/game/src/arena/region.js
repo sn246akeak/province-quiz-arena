@@ -46,21 +46,43 @@ const tables={
   4:new URL('./regions/v4.json',import.meta.url),
   6:new URL('./regions/v6.json',import.meta.url),
 }
+// The domestic route normally reaches the address service in under a second.
+// Only use the secondary route after an error or timeout, never in parallel.
+// Even if the text service includes a location, only use its address and the
+// local lookup table. A foreign or unmapped address has no ranked province.
+async function addressFrom(provider,request,options) {
+  const controller=new AbortController()
+  const abort=()=>controller.abort()
+  if(options.signal.aborted)return null
+  options.signal.addEventListener('abort',abort,{once:true})
+  const timeout=setTimeout(abort,provider==='ipip'?2300:2000)
+  const primary=provider==='ipip'
+  const url=primary?'https://myip.ipip.net/':'https://api64.ipify.org?format=json'
+  try{
+    const response=await request(url,{...options,cache:'no-store',signal:controller.signal})
+    if(!response.ok || controller.signal.aborted)return null
+    if(!primary)return parseAddress((await response.json())?.ip)
+    const body=(await response.text()).trim()
+    if(body.length>512)return null
+    const field=body.match(/^(?:当前\s*)?IP\s*[:：]\s*([0-9a-f:.]+)(?:\s|$)/i)
+    return parseAddress(field?field[1]:body)
+  }catch{return null}
+  finally{clearTimeout(timeout);options.signal.removeEventListener('abort',abort)}
+}
 export async function locateProvince(signal,request=fetch){
   const controller=new AbortController()
   const stop=()=>controller.abort()
   if(signal?.aborted)return null
   signal?.addEventListener('abort',stop,{once:true})
-  const timer=setTimeout(stop,4200)
+  const timer=setTimeout(stop,5200)
   const options={credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:controller.signal}
   try{
-    const response=await request('https://api64.ipify.org?format=json',{...options,cache:'no-store'})
-    if(!response.ok)return null
-    const address=parseAddress((await response.json()).ip)
-    if(!address)return null
+    const address=await addressFrom('ipip',request,options) || await addressFrom('ipify',request,options)
+    if(!address || controller.signal.aborted)return null
     const table=await request(tables[address.family],options)
     if(!table.ok)return null
-    return findProvince(address,await table.json())
+    const home=findProvince(address,await table.json())
+    return controller.signal.aborted?null:home
   }catch{return null}
   finally{clearTimeout(timer);signal?.removeEventListener('abort',stop)}
 }

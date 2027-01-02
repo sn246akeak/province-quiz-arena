@@ -83,14 +83,14 @@ function home(s){
 function picker(s){
   return '<div class="page sheet">'+title('选择代表角色')+'<div class="panel scroll">'+
     '<div class="region-line"><div><strong>'+regionText(s)+'</strong><small>'+(s.ipProvince?'匹配使用 IP 赛区，好友赛可自选角色。':'未识别时可自选角色，本局不计入省榜。')+'</small></div>'+
-    (!s.ipProvince?btn('locate','重新识别','small','','locate',s.regionState==='checking'):'')+'</div><div class="roster">'+
+    btn('locate',s.regionState==='checking'?'识别中':'重新识别','small','','locate',s.regionState==='checking')+'</div><div class="roster">'+
     provinces.map(p=>btn('choose',avatar(p)+'<span>'+p+'<small>'+fighters[p].name+'</small></span>',p===s.home?'chosen':'',p,'pick-'+fighters[p].id)).join('')+'</div></div></div>'
 }
 function help(){
   return '<div class="page sheet">'+title('玩法说明')+'<article class="panel scroll rules">'+[
     ['快选快打','选一个题库，点「快速匹配」。先找同题库的在线玩家，优先跨省。擂台等待约 8 秒还没人来，就由机器人接战。网络不可用时直接匹配机器人。'],
     ['为家乡拿分','进入游戏后，按网络出口 IP 自动选择赛区。跨省真人匹配双方都识别成功，正常打完的胜方加 10 分。省榜按玩家最近获胜的赛区汇总累计贡献。同省、好友、机器人和提前退出均不计分。'],
-    ['赛区与角色','点擂台左下角切换好友赛角色。快速匹配优先用 IP 赛区，未识别时可以自选角色。通过 ipify 获取网络出口地址，在设备上离线查省份，游戏不保存 IP。移动网络或代理可能影响结果。'],
+    ['赛区与角色','点擂台左下角切换好友赛角色。快速匹配优先用 IP 赛区，未识别时可以自选角色。通过 IPIP 获取出口地址，连接失败时尝试 ipify。游戏在本机查询省份，不保存 IP。移动网络或代理可能影响结果。'],
     ['好友对战','同一版本的好友可以在房间列表加入你的擂台。双方就绪后开战，题库由房主选定。等候房间保留 10 分钟，断线请在 15 秒内重连。'],
     ['抢答即出招','每题 12 秒。点 A、B、C、D，或按对应字母、数字 1 至 4。第一个有效答案立即锁定本题，答对进攻，答错对方反击。双方超时不扣血。'],
     ['五题决胜','双方各 100 血，每次命中扣 25 血。血量归零立即落败，最多 5 题，余血高者胜，同血量平局。结束后可重看终结和逐题复盘。'],
